@@ -1,0 +1,95 @@
+@using Microsoft.AspNetCore.Components.Forms
+@implements IDisposable
+@inject ProjectCertificateService Certificates
+@inject IDesktopService Service
+
+<section class="m-4 rounded-lg border border-slate-700 bg-slate-900 p-5" aria-label="Certificate manager">
+    <h2 class="font-semibold text-sky-300">Certificates — @snapshot?.Name</h2>
+    <p class="my-2 text-xs text-slate-400">Public certificates only (.cer, .crt, .pem), maximum 10 MB. Private keys are rejected. Existing PFX files are protected / not parsed; no passwords are requested.</p>
+    <label class="block text-sm">Import public certificate
+        <InputFile OnChange="Import" accept=".cer,.crt,.pem" disabled="@busy" />
+    </label>
+    <div class="my-3 flex gap-3">
+        <input class="rounded border border-slate-600 bg-slate-800 p-2" aria-label="Search certificates" placeholder="Search certificates" @bind="search" @bind:event="oninput" />
+        <button class="rounded bg-slate-700 px-3" disabled="@busy" @onclick="Refresh">Refresh</button>
+    </div>
+    @if (busy) { <p role="status">Importing public certificate…</p> }
+    @if (error is not null) { <p role="alert" class="text-red-300">@error</p> }
+    @if (notice is not null) { <p role="status" class="text-emerald-300">@notice</p> }
+    @if (rows.Count == 0) { <p class="text-slate-400">No certificates in this project.</p> }
+    <ul>
+    @foreach (var item in Filtered)
+    {
+        <li class="border-t border-slate-700 py-3">
+            <strong class="break-all">@item.Filename</strong>
+            <span class="ml-2 @(item.IsExpired ? "text-amber-300" : "text-slate-300")">@item.Status</span>
+            @if (item.Subject is not null)
+            {
+                <dl class="break-all text-xs text-slate-400">
+                    <dt>Subject</dt><dd>@item.Subject</dd>
+                    <dt>Issuer</dt><dd>@item.Issuer</dd>
+                    <dt>Valid from (UTC)</dt><dd>@item.NotBeforeUtc?.ToString("u")</dd>
+                    <dt>Valid until (UTC)</dt><dd>@item.NotAfterUtc?.ToString("u")</dd>
+                    <dt>SHA-256 thumbprint</dt><dd>@item.ThumbprintSha256</dd>
+                </dl>
+            }
+        </li>
+    }
+    </ul>
+</section>
+
+@code {
+    [Parameter] public EventCallback Changed { get; set; }
+    // The parent should rerender this component when Service.CurrentProject changes.
+    private ProjectInfo? snapshot;
+    private IReadOnlyList<ProjectCertificateMetadata> rows = [];
+    private string search = "";
+    private string? error, notice;
+    private bool busy, disposed;
+    private readonly CancellationTokenSource cancellation = new();
+    private IEnumerable<ProjectCertificateMetadata> Filtered => rows.Where(item =>
+        string.Join(" ", item.Filename, item.Status, item.Subject, item.Issuer, item.ThumbprintSha256)
+            .Contains(search, StringComparison.OrdinalIgnoreCase));
+
+    protected override void OnParametersSet()
+    {
+        if (snapshot != Service.CurrentProject) { snapshot = Service.CurrentProject; search = ""; Refresh(); }
+    }
+
+    private void Refresh()
+    {
+        snapshot = Service.CurrentProject;
+        error = null; notice = null; rows = [];
+        try { rows = Certificates.List(snapshot); }
+        catch (Exception ex) { error = ex.Message; }
+    }
+
+    private async Task Import(InputFileChangeEventArgs args)
+    {
+        if (busy || disposed) return;
+        // Capture the immutable project before any await: never import into a newly selected project.
+        var target = Service.CurrentProject;
+        if (snapshot != target) Refresh();
+        busy = true; error = null; notice = null;
+        try
+        {
+            if (args.FileCount != 1) throw new InvalidDataException("Choose exactly one public certificate.");
+            await using var stream = args.File.OpenReadStream(ProjectCertificateService.MaximumImportBytes, cancellation.Token);
+            await Certificates.ImportAsync(target, args.File.Name, stream, cancellation.Token);
+            if (disposed) return;
+            if (Service.CurrentProject == target && snapshot == target)
+            { rows = Certificates.List(target); notice = "Public certificate imported."; }
+            else Refresh();
+            await Changed.InvokeAsync();
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            if (!disposed && Service.CurrentProject == target && snapshot == target) error = ex.Message;
+            else if (!disposed) Refresh();
+        }
+        finally { busy = false; }
+    }
+
+    public void Dispose() { disposed = true; cancellation.Cancel(); cancellation.Dispose(); }
+}

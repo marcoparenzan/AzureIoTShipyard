@@ -1,0 +1,31 @@
+{
+  "id": "azure-resource-group",
+  "name": "Azure Resource Group",
+  "description": "Crea, mostra, elenca ed elimina i resource group del progetto.",
+  "technology": "powershell",
+  "order": 10,
+  "preamble": ["01"],
+  "operations": [
+    { "id": "create", "name": "Crea resource group", "description": "Crea (o riusa) il resource group con nome <progetto>[<modulo>]<ambiente><region> (anteprima e modulo nel form) e tag di progetto.", "actions": ["02"] },
+    { "id": "show", "name": "Mostra resource group", "description": "Dettagli e tag del resource group.", "actions": ["03"] },
+    { "id": "list", "name": "Elenca resource group", "description": "Elenca i resource group della subscription creati da Shipyard.", "actions": ["04"] },
+    { "id": "delete", "name": "Elimina resource group", "description": "Elimina il resource group e tutte le risorse contenute. Solo se creato da Shipyard.", "actions": ["05"], "destructive": true }
+  ],
+  "documentation": "../README.md",
+  "parameters": [
+    { "id": "tenantId", "label": "Tenant Azure", "description": "Directory Microsoft Entra che contiene la subscription.", "environmentVariable": "SHIPYARD_TENANT_ID", "browse": "azureTenant" },
+    { "id": "subscriptionId", "label": "Subscription Azure", "description": "Subscription in cui operare.", "environmentVariable": "SHIPYARD_SUBSCRIPTION_ID", "browse": "azureSubscription" },
+    { "id": "projectName", "label": "Nome progetto", "description": "Il progetto aperto: impostato dall'app, non si compila nel form. Base del nome composto e valore del tag project.", "environmentVariable": "SHIPYARD_PROJECT_NAME" },
+    { "id": "environment", "label": "Ambiente", "description": "Tag environment: dev, test, stage, prod, custom oppure none (nessun tag e nessun token nel nome).", "environmentVariable": "SHIPYARD_ENVIRONMENT", "choices": ["dev", "test", "stage", "prod", "custom", "none"], "default": "dev" },
+    { "id": "environmentKey", "label": "Chiave ambiente personalizzata", "description": "Valore del tag environment quando è stato scelto custom.", "environmentVariable": "SHIPYARD_ENVIRONMENT_KEY", "when": { "parameter": "environment", "value": "custom" } },
+    { "id": "region", "label": "Regione Azure", "description": "Default: region del progetto, sovrascrivibile per questa operazione. Location del resource group e suffisso del nome; se vuota il suffisso è omesso (la creazione richiede comunque una location).", "environmentVariable": "SHIPYARD_REGION", "browse": "azureLocation", "required": false },
+    { "id": "resourceGroup", "label": "Nome resource group", "description": "Se vuoto in creazione vale l'anteprima composta da progetto, modulo opzionale, ambiente e region. Per mostra/elimina selezionare un resource group esistente.", "environmentVariable": "SHIPYARD_RESOURCE_GROUP_NAME", "browse": "azureResourceGroup", "required": false }
+  ],
+  "steps": [
+    { "id": "01", "name": "Contesto Azure", "description": "Seleziona tenant e subscription.", "expectedResult": "Azure CLI usa il contesto selezionato.", "script": "procedure.ps1", "arguments": ["-StepId", "01"], "parameters": ["tenantId", "subscriptionId"] },
+    { "id": "02", "name": "Crea resource group", "description": "Compone il nome e crea il resource group in modo idempotente.", "expectedResult": "Il resource group esiste con i tag project, environment e managedBy.", "tips": ["La location del resource group è un metadato: le risorse contenute possono stare in altre region."], "script": "procedure.ps1", "arguments": ["-StepId", "02"], "parameters": ["subscriptionId", "projectName", "environment", "environmentKey", "region", "resourceGroup"], "dependsOn": ["01"] },
+    { "id": "03", "name": "Mostra resource group", "description": "Mostra dettagli e tag.", "script": "procedure.ps1", "arguments": ["-StepId", "03"], "parameters": ["subscriptionId", "resourceGroup"], "dependsOn": ["01"] },
+    { "id": "04", "name": "Elenca resource group", "description": "Elenca i resource group con tag managedBy=AzureIoTShipyard.", "script": "procedure.ps1", "arguments": ["-StepId", "04"], "parameters": ["subscriptionId"], "dependsOn": ["01"] },
+    { "id": "05", "name": "Elimina resource group", "description": "Elimina il resource group e il suo contenuto.", "tips": ["Rifiutato se il resource group non ha il tag managedBy=AzureIoTShipyard."], "script": "procedure.ps1", "arguments": ["-StepId", "05"], "parameters": ["subscriptionId", "resourceGroup"], "dependsOn": ["01"], "destructive": true }
+  ]
+}

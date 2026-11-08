@@ -1,0 +1,222 @@
+# Uso di Azure IoT Shipyard
+
+## Desktop Windows Forms / Blazor Hybrid
+
+```powershell
+dotnet run --project src/AzureIoTShipyard.Desktop
+```
+
+1. Scegli o crea il progetto in alto. L'ultimo progetto viene ripristinato all'avvio.
+2. Cerca una procedura, scegli gli step e configura i parametri. Le dipendenze vengono evidenziate e incluse automaticamente.
+3. Usa Sfoglia per assegnare direttamente una risorsa al parametro. Nell'esploratore generico usa invece **Aggiungi al progetto** per conservarne un riferimento locale.
+4. Il pannello inventario elenca i riferimenti salvati sotto `projects/<nome>/resources/<tipo>`. Scegli esplicitamente un parametro compatibile e usa il riferimento. Rimuovere un riferimento NON elimina la risorsa Azure.
+5. Per esplorare le subnet, seleziona Subnet e scegli una VNet salvata nel progetto oppure inserisci il suo ID ARM. La subscription deve corrispondere alla VNet.
+6. Salva parametri, prova Dry run e poi Esegui. I campi obbligatori mancanti sono evidenziati. Per step distruttivi viene mostrato il riepilogo con contesto bloccato.
+7. Prerequisiti verifica PowerShell, Az.Accounts, Azure CLI e azure-iot senza login/installazioni. Non verifica RBAC, quote Azure, WSL o la correttezza completa dell'ambiente target.
+
+Cambiare progetto/procedura con modifiche non salvate richiede Salva, Scarta o Annulla. Chiudere la finestra non offre ancora questo controllo: salva prima di uscire. Cambiare effettivamente tenant/subscription/resource group invalida i valori Azure dipendenti, non certificati locali o regione. I segreti non sono salvati nel JSON.
+
+Gli script esportati restano avviabili manualmente; dipendono dalle procedure presenti nell'installazione. I risultati ARM vengono raccolti da tutte le pagine prima di mostrarli: un errore non restituisce un elenco parziale. L'inventario è un insieme di riferimenti scelti dall'utente, non un sincronizzatore/backup Azure e non viene aggiornato automaticamente dopo il provisioning.
+
+
+Per il modello complessivo vedere [Architettura](docs/ARCHITECTURE.md). Il flusso X.509 e descritto in [Certificati, provisioning e RBAC](docs/CERTIFICATE-FLOW.md); gli errori noti sono raccolti in [Troubleshooting](docs/TROUBLESHOOTING.md).
+
+## UI interattiva
+
+Avviare dalla root del repository:
+
+```powershell
+dotnet run --project src/AzureIoTShipyard.Console -- --config-path D:\Configurations\AzureIoTShipyard
+```
+
+Il pannello sinistro elenca le procedure, quello destro tecnologia e numero di step. Dopo la selezione si puo' eseguire un singolo step oppure tutti gli step non opzionali. Gli ultimi parametri salvati nella configuration root diventano i default della sessione successiva e vengono inoltrati agli script come variabili d'ambiente solo per il processo figlio.
+
+Prima di ogni esecuzione viene mostrata una scheda didattica con avanzamento, obiettivo, risultato atteso, script, parametri e note per il docente. La UI interattiva mette in pausa ogni step: si puo' quindi spiegare la slide/scheda, rispondere alle domande e premere Invio per proseguire.
+
+`Ctrl+C` interrompe la console. Se uno step restituisce un exit code diverso da zero, gli step successivi non vengono eseguiti.
+
+## CLI
+
+```text
+AzureIoTShipyard [--config-path <cartella>] [--root <cartella>] --list
+AzureIoTShipyard --run <procedura> --step <step> [--set chiave=valore]
+AzureIoTShipyard --run <procedura> --all [--guided] [--dry-run] [--non-interactive]
+```
+
+Esempi:
+
+```powershell
+# Catalogo
+dotnet run --project src/AzureIoTShipyard.Console -- --config-path D:\Configurations\AzureIoTShipyard --list
+
+# Un solo step con parametri sostituiti
+dotnet run --project src/AzureIoTShipyard.Console -- `
+  --config-path D:\Configurations\AzureIoTShipyard `
+  --run azure-iot-hub-device --step 02 `
+  --set hubName=my-hub --set resourceGroup=my-rg --set deviceId=device-001
+
+# Tutto il flusso ADR, senza esecuzione
+dotnet run --project src/AzureIoTShipyard.Console -- `
+  --config-path D:\Configurations\AzureIoTShipyard `
+  --run azure-iot-adr --all --dry-run --non-interactive
+```
+
+Gli esempi non interattivi presuppongono che `settings.json` sia gia' stato compilato da una sessione guidata. I parametri mancanti possono essere forniti con `--set`. `--dry-run` valida manifest, selezione e parametri e stampa i comandi PowerShell, ma non avvia gli script.
+
+`--guided` abilita le pause tutorial anche quando si avvia una procedura direttamente da CLI. E' utile per corsi, workshop e registrazioni; ometterlo per pipeline o esecuzioni unattended.
+
+## Configurazione esterna
+
+Tutti i valori operativi sono salvati in `settings.json` sotto la configuration root. Precedenza:
+
+1. parametro `--config-path`;
+2. variabile ambiente `AZURE_IOT_SHIPYARD_CONFIG_PATH`;
+3. `D:\Configurations\AzureIoTShipyard` su Windows.
+
+Esempio permanente:
+
+```powershell
+[Environment]::SetEnvironmentVariable(
+  'AZURE_IOT_SHIPYARD_CONFIG_PATH',
+  'D:\Configurations\AzureIoTShipyard',
+  'User')
+```
+
+Il file separa valori globali (`tenantId`, `subscriptionId`, `region`, `projectName`, `environment`, `environmentKey`), valori condivisi per variabile d'ambiente e valori per procedura. La sezione `Shared` mantiene coerenti i parametri riutilizzati da procedure diverse: per esempio `SHIPYARD_ADR_POLICY_NAME` assume lo stesso ultimo valore in Azure IoT ADR e Azure IoT Hub. I parametri marcati come segreti non vengono persistiti.
+
+Struttura generata (i valori reali esistono solo nel percorso esterno):
+
+```json
+{
+  "Version": 2,
+  "Global": {
+    "tenantId": "...",
+    "subscriptionId": "...",
+    "region": "...",
+    "projectName": "thethingshub",
+    "environment": "dev"
+  },
+  "Shared": {
+    "SHIPYARD_ADR_NAMESPACE_NAME": "...",
+    "SHIPYARD_ADR_ISSUING_CA_NAME": "...",
+    "SHIPYARD_ADR_POLICY_NAME": "..."
+  },
+  "Procedures": {
+    "azure-iot-adr": {
+      "resourceGroup": "...",
+      "namespaceName": "..."
+    }
+  }
+}
+```
+
+Quando esiste una configurazione, la UI chiede se riutilizzarla. Rispondere `No` per ripetere il browse e cambiare contesto.
+
+## Login e browse Azure
+
+Quando serve un parametro Azure, la UI usa lo script condiviso `Azure.Browse.ps1`, verifica realmente il token ARM e apre `Connect-AzAccount -UseDeviceAuthentication` se necessario. Il device-code viene mostrato in tempo reale nella console: non dipende da WAM, window handle o callback localhost. Lo script disattiva `LoginExperienceV2` soltanto nel proprio processo: in questo modo il selettore numerico interno di `Connect-AzAccount` non intercetta l'input e tenant e subscription vengono scelti dalla UI di Shipyard. La configurazione globale di Az PowerShell non viene modificata. La UI permette di selezionare:
+
+- tenant con display name, dominio e ID;
+- subscription con nome, stato e ID;
+- regione Azure;
+- resource group;
+- IoT Hub, namespace ADR, managed identity e istanza AIO quando gia' esistenti.
+
+Ogni selettore offre anche `Inserisci manualmente`. Gli step `Login Azure` restano parte delle procedure, così gli script sono leggibili ed eseguibili anche senza la UI. Il browse richiede soltanto il modulo `Az.Accounts`; usa `Invoke-AzRestMethod` per le risorse e non richiede `Az.Resources`.
+
+Se una policy di Conditional Access richiede MFA soltanto al momento di creare o modificare una risorsa, il wrapper condiviso intercetta il `claims challenge` di Azure CLI, rinnova interattivamente la sessione con lo scope Azure Resource Manager, ripristina la subscription e ritenta il comando una sola volta. Il recupero non esegue automaticamente `az logout` e quindi non rimuove le altre sessioni Azure CLI. Se il rinnovo non riesce, la UI suggerisce di eseguire `az logout` e ripetere la procedura con una sessione pulita.
+
+Le procedure Azure IoT ADR, IoT Hub e IoT Hub Device usano l'estensione preview `azure-iot 1.0.0b2`. Gli step di accesso ne controllano la versione e usano `az extension add --version 1.0.0b2 --upgrade --allow-preview true` soltanto quando serve. La procedura ADR segue il modello corrente `namespace -> root CA -> issuing CA -> certificate policy`; la procedura IoT Hub collega prima DPS e poi Hub tramite `az iot adr ns link`.
+
+La creazione e la lettura del namespace ADR usano direttamente Azure Resource Manager con l'API `2026-11-01`. Prima della creazione, Shipyard blocca le regioni non compatibili e diagnostica le API pubblicate dal provider nella subscription. Poiche' i metadati provider possono essere in ritardo durante una preview, l'assenza dell'API genera un avviso ma la verifica definitiva resta la risposta dell'endpoint ARM. L'integrazione ADR + IoT Hub e' una public preview disponibile in `australiaeast`, `japaneast`, `centralus` e `uksouth`; `northeurope` supporta altri scenari Device Registry, ma non questo flusso con CA e collegamenti Hub/DPS.
+
+Per la PKI ADR, `rootCaName` e `issuingCaName` devono essere diversi. La Root CA ha tipo `Root`; solo una CA di tipo `ICA` puo essere passata come `--ca-name` durante la creazione della certificate policy.
+
+## Certificati dei device IoT Hub
+
+Questa sezione e' il riferimento operativo breve. La spiegazione completa di onboarding credential, CSR, certificate policy, identita e scope RBAC e' in [docs/CERTIFICATE-FLOW.md](docs/CERTIFICATE-FLOW.md).
+
+Lo step `02 - Crea device e credenziali` propone tre metodi:
+
+- `x509_ca`: genera localmente una chiave ECC P-384 e una CSR SHA-384 con `CN=<deviceId>`, quindi usa DPS e l'enrollment group ADR per richiedere il certificato operativo. Salva chiave, CSR, risposta DPS e catena emessa nel catalogo `certificates/<device-id>/<timestamp>/`.
+- `x509_thumbprint`: permette di generare un certificato self-signed, selezionare un certificato esistente dal catalogo oppure inserire manualmente le impronte. Quando si seleziona un file, Shipyard ne calcola il thumbprint: IoT Hub riceve soltanto l'impronta, non il certificato o la chiave privata.
+- `shared_private_key`: crea la device identity con chiavi simmetriche gestite dallo Hub.
+
+La password di un eventuale `.pfx`/`.p12` e marcata secret e non viene scritta in `settings.json`. La risposta DPS originale viene sempre conservata in `dps-registration.json`; gli elementi della catena riconosciuti come certificati DER vengono inoltre esportati in PEM senza assumere un ordine semantico non garantito dall'API preview.
+
+Per `x509_ca`, la UI riconferma sempre il DPS e l'enrollment group, anche quando si riutilizza la configurazione salvata. Lo script ripete entrambi i controlli prima di generare chiave e CSR; se un default e obsoleto e rimane una sola scelta valida, la seleziona automaticamente. Con piu alternative richiede invece una scelta esplicita. Se il provisioning fallisce, l'errore Azure CLI completo viene mostrato e salvato in `dps-registration-error.log`.
+
+La lettura dell'enrollment group con `--auth-type login` e un'operazione data-plane: i ruoli ARM come Owner non la autorizzano. Prima del provisioning, Shipyard verifica quindi `Device Provisioning Service Data Contributor` sullo scope del singolo DPS, lo assegna al principal corrente quando manca e attende la propagazione RBAC. Non assegna il ruolo a livello di resource group o subscription.
+
+Tutti gli script stampano automaticamente un blocco `GUIDA` derivato dal proprio step in `procedure.json`, anche quando il `.ps1` viene eseguito direttamente. Il blocco presenta obiettivo, risultato atteso e note docente. Gli step piu articolati aggiungono un secondo approfondimento contestuale con i valori selezionati e regole come naming distinto Root/ICA, stessa regione per ADR/DPS/Hub, SKU Standard e irreversibilita dei collegamenti.
+
+Nella console interattiva la guida viene mostrata prima della scelta dei parametri. Ogni parametro visualizza la propria `description` dal manifest; dopo la raccolta non viene ripetuta dagli script. Avviando invece un `.ps1` direttamente, la guida automatica resta visibile.
+
+La modalita tutorial chiede Invio prima di ogni step. Non aggiunge una seconda conferma generale dell'intera sequenza; una conferma separata rimane soltanto quando sono presenti operazioni distruttive.
+
+Uno step puo dichiarare `dependsOn` nel manifest. Shipyard espande automaticamente i prerequisiti, nell'ordine corretto e senza duplicati, sia dalla UI sia con `--step`. Per esempio ogni operazione Azure IoT Hub Device esegue prima `00 - Login e accesso dati`, che verifica Microsoft Entra e RBAC.
+
+Ogni implementazione PowerShell contiene soltanto `procedure.json` e `procedure.ps1`. Il manifest passa `-StepId <id>`; lo script unico inoltra l'esecuzione alla funzione `Invoke-Step<id>`. Per aggiungere uno step si aggiornano il manifest e una funzione, senza creare altre sottocartelle o file eseguibili.
+
+Preparazione consigliata:
+
+```powershell
+./scripts/Initialize-AzureIoTShipyard.ps1 `
+  -ConfigPath D:\Configurations\AzureIoTShipyard `
+  -InstallAzAccounts `
+  -PersistEnvironment
+```
+
+## Script PowerShell autonomi
+
+Gli script leggono gli stessi valori da variabili d'ambiente. Esempio:
+
+```powershell
+$env:SHIPYARD_IOTHUB_RESOURCE_GROUP = 'my-rg'
+$env:SHIPYARD_IOTHUB_NAME = 'my-hub'
+$env:SHIPYARD_DEVICE_ID = 'device-001'
+./procedures/azure-iot-hub-device/powershell/procedure.ps1 -StepId 02
+```
+
+Il manifest `procedure.json` di ciascuna procedura e' la tabella autorevole fra parametro logico e variabile d'ambiente.
+
+## Ordine raccomandato
+
+1. `azure-network-foundation` per creare rete, accesso VPN/Bastion e VM Windows privata.
+2. `azure-iot-adr` per creare namespace e identity.
+3. `azure-iot-hub` per creare Hub/DPS integrati con ADR.
+4. pubblicare e copiare il pacchetto `azure-aio-windows` sulla VM target.
+5. sulla VM eseguire `azure-aio` uno step alla volta, soprattutto al primo setup WSL.
+6. usare `azure-iot-hub-device` o `azure-aio-device` per le entita' runtime.
+
+La procedura di rete calcola i nomi con `<project-name>-<ruolo>-<region>` e richiede sempre ambiente e regione. I profili CIDR recuperati coprono dev, test e prod; stage e custom richiedono CIDR espliciti. Password VM e pre-shared key VPN vengono richieste come segreti e non sono salvate.
+
+## Pacchetto AIO Windows
+
+Generazione:
+
+```powershell
+./scripts/Publish-AioWindowsPackage.ps1
+```
+
+La destinazione deve non esistere, per evitare sovrascritture involontarie. Per una destinazione diversa o senza zip:
+
+```powershell
+./scripts/Publish-AioWindowsPackage.ps1 -OutputPath D:\drop\aio-vm -NoArchive
+```
+
+Sulla VM estrarre l'archivio ed eseguire `Start-AzureIoTShipyard.cmd --config-path D:\Configurations\AzureIoTShipyard` come amministratore. Lo step 1 installa/inizializza la distribuzione WSL; la prima apertura puo' chiedere username e password Linux. Gli step che usano `sudo` richiedono una sessione interattiva o una policy sudo adeguata all'ambiente.
+
+## Aggiungere una tecnologia
+
+Creare una nuova sottocartella sotto la procedura, per esempio `az-cli/` o `notebook/`. Quando diventa eseguibile, aggiungere un `procedure.json` con lo stesso `id`, una diversa `technology` e script propri. La console raggruppa le implementazioni per ID/tecnologia e non richiede modifiche al codice.
+
+## Prerequisiti Azure
+
+- Modulo PowerShell `Az.Accounts` per login, tenant, subscription e browse ARM.
+- Azure CLI con permessi per resource group, provider, role assignment e risorse IoT specifiche.
+- Estensione `azure-iot` per ADR, Hub e DPS.
+- Estensione `azure-iot-ops` per AIO e AIO Device.
+- Per AIO: WSL, k3s, accesso Internet e Azure Arc.
+
+I comandi AIO Device usano l'API corrente `az iot ops ns device`, documentata GA. In produzione fissare e collaudare la versione dell'estensione `azure-iot-ops` per evitare variazioni inattese della CLI.

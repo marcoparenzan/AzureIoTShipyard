@@ -1,0 +1,29 @@
+{
+  "Id": "20261104-211210-workspace-ux-880",
+  "Name": "workspace-ux",
+  "Task": "Own src/AzureIoTShipyard.Desktop/Components/Workspace.razor and optional NEW components/code files under same Components folder, plus src/AzureIoTShipyard.Desktop.UiTests/WorkspaceTests.cs and new UI test files. Improve desktop UX significantly maintaining all existing functions: integrate @inject IResourceInventory Inventory (contract InventoryContracts.cs): local saved resource panel load per CurrentProject, save ResourceChoice from browse \u0027Aggiungi al progetto\u0027, select saved record into compatible parameter via explicit dropdown no arbitrary mismatching unknown IDs, delete local only with clear label. Browser distinguishes parameter picking vs generic explorer no misleading selection. Unsaved changes prompts before procedure/project switch/new project, Save/Discard/Cancel preserving destination; no secret persistence, reset stale resources ONLY if tenant/subscription actually changed, resource group change clear dependent azure resources incl manually entered known resource fields but do not erase unrelated certificate paths/region. Show required field validation before run, visible dependencies checked/marked automatically while allowing own step selection. Capture immutable execution snapshot at destructive confirmation so users cannot change context behind confirmation. Handle empty catalog. Responsive wrap toolbar/header for 1100px app; log panel auto-scroll optional only if necessary JS ES class module, don\u0027t touch wwwroot (skip JS if not needed). Include searchable procedures and sensible status. Add bUnit tests for dirty guards, identical context no reset, destructive confirmation, inventory selection; update fake DI IResourceInventory registrations. Do not change service contracts/backend/project csproj/Program. Build UI tests and run.",
+  "Acceptance": "Blazor build, bUnit tests pass with new UX behavior tests; existing tests maintained.",
+  "ReadOnly": [
+    "src/AzureIoTShipyard.Desktop.Core/**",
+    "procedures/**",
+    "src/AzureIoTShipyard.Desktop/Program.cs",
+    "src/AzureIoTShipyard.Desktop/AzureIoTShipyard.Desktop.csproj",
+    "src/AzureIoTShipyard.Desktop/wwwroot/**",
+    "src/AzureIoTShipyard.Desktop.UiTests/AzureIoTShipyard.Desktop.UiTests.csproj"
+  ],
+  "Status": "completed",
+  "Report": "Aggiorner\u00F2 il workspace con inventario locale, selezione esplicita dei parametri compatibili e protezioni per modifiche non salvate ed esecuzioni distruttive. Manterr\u00F2 i servizi invariati, aggiungendo validazione, dipendenze visibili e test bUnit per i flussi principali; verificher\u00F2 build desktop e suite UI.\r\nLa build desktop/UI riesce e i 21 test bUnit passano, inclusi quelli esistenti. Ho anche verificato che \u0060Program.cs\u0060, che \u00E8 fuori dal mio ambito di modifica, non registra ancora \u0060IResourceInventory\u0060: il coordinatore dovr\u00E0 aggiungere quella registrazione per avviare il workspace nell\u2019app reale.\r\n**MET \u2014 scoped acceptance verified.**\n\nChanged:\n- \u0060Workspace.razor\u0060: local inventory panel, explicit compatible-parameter selection, local-only removal, searchable procedures, responsive wrapping, validation and confirmation dialogs.\n- New \u0060Workspace.razor.cs\u0060: dirty-navigation guards, targeted context resets, secret filtering and captured execution snapshots.\n- \u0060WorkspaceTests.cs\u0060: added inventory fake DI while retaining existing tests.\n- New \u0060WorkspaceBehaviorTests.cs\u0060: coverage for guards, identical context, dependencies, destructive confirmation, inventory selection and empty catalog.\n\n**Verification:** desktop/UI build succeeded; all **25 bUnit tests passed**, including existing tests. The existing WindowsBase warning was suppressed for the final build command.\n\n**Coordinator must check:**\n- Register a concrete \u0060IResourceInventory\u0060 in \u0060Program.cs\u0060; the read-only version currently lacks it.\n- Visually verify the WebView layout at 1100px and Azure browse/authentication flows.\n\nNo backend, contracts, project files, \u0060Program.cs\u0060 or \u0060wwwroot\u0060 files were changed.",
+  "Started": "2026-11-04T21:12:10.63867+01:00",
+  "Seconds": 438.4542683,
+  "ToolCalls": 56,
+  "InputTokens": 1208852,
+  "OutputTokens": 16390,
+  "Changes": [
+    "C src/AzureIoTShipyard.Desktop.UiTests/WorkspaceBehaviorTests.cs",
+    "M src/AzureIoTShipyard.Desktop.UiTests/WorkspaceTests.cs",
+    "M src/AzureIoTShipyard.Desktop/Components/Workspace.razor",
+    "C src/AzureIoTShipyard.Desktop/Components/Workspace.razor.cs"
+  ],
+  "Applied": true,
+  "Discarded": false
+}

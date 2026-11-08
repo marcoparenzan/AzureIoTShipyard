@@ -1,0 +1,378 @@
+{
+  "id": "azure-aio",
+  "name": "Azure AIO",
+  "description": "Installa Azure IoT Operations su k3s in WSL e configura le risorse Azure richieste. Il cluster Kubernetes e il collegamento ad Arc sono nella procedura Azure Kubernetes.",
+  "technology": "powershell",
+  "order": 80,
+  "preamble": [
+    "04",
+    "05"
+  ],
+  "operations": [
+    {
+      "id": "support",
+      "name": "Crea risorse di supporto",
+      "description": "Storage account, Key Vault, identity e schema registry.",
+      "actions": [
+        "08",
+        "09",
+        "10",
+        "11",
+        "12"
+      ],
+      "destructive": false
+    },
+    {
+      "id": "instance",
+      "name": "Crea istanza AIO",
+      "description": "Inizializza il cluster, crea l'istanza, sincronizza i secret e assegna le identity.",
+      "actions": [
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "destructive": false
+    }
+  ],
+  "documentation": "../README.md",
+  "parameters": [
+    {
+      "id": "tenantId",
+      "label": "Tenant Azure",
+      "description": "Directory Microsoft Entra usata dall'ambiente AIO.",
+      "environmentVariable": "SHIPYARD_TENANT_ID",
+      "browse": "azureTenant"
+    },
+    {
+      "id": "subscriptionId",
+      "label": "Subscription Azure",
+      "description": "Subscription in cui creare Arc e le risorse cloud AIO.",
+      "environmentVariable": "SHIPYARD_SUBSCRIPTION_ID",
+      "browse": "azureSubscription"
+    },
+    {
+      "id": "region",
+      "label": "Regione Azure",
+      "description": "Default: region del progetto, sovrascrivibile per questa operazione. Regione comune per le risorse AIO; verificare supporto e prossimita al sito edge.",
+      "environmentVariable": "SHIPYARD_REGION",
+      "browse": "azureLocation"
+    },
+    {
+      "id": "projectName",
+      "label": "Nome progetto",
+      "description": "Base della regola <project>-<ruolo>-<regione> e valore del tag project.",
+      "environmentVariable": "SHIPYARD_PROJECT_NAME"
+    },
+    {
+      "id": "environment",
+      "label": "Ambiente",
+      "description": "Dev, test, stage, prod, custom oppure none (nessun ambiente: nessun token nel nome e nessun tag environment).",
+      "environmentVariable": "SHIPYARD_ENVIRONMENT",
+      "choices": [
+        "dev",
+        "test",
+        "stage",
+        "prod",
+        "custom",
+        "none"
+      ],
+      "default": "dev"
+    },
+    {
+      "id": "environmentKey",
+      "label": "Chiave ambiente personalizzata",
+      "description": "Valore del tag environment quando e stato scelto custom.",
+      "environmentVariable": "SHIPYARD_ENVIRONMENT_KEY",
+      "when": {
+        "parameter": "environment",
+        "value": "custom"
+      }
+    },
+    {
+      "id": "wslDistro",
+      "label": "Distribuzione WSL",
+      "description": "Distribuzione Linux della VM Windows che ospitera k3s; esempio: Ubuntu-24.04.",
+      "environmentVariable": "SHIPYARD_WSL_DISTRO"
+    },
+    {
+      "id": "resourceGroup",
+      "label": "Resource group AIO (esistente o nuovo)",
+      "description": "Contenitore delle risorse Arc e AIO. Selezionare un resource group esistente con Sfoglia oppure digitare un nome nuovo: viene creato se non esiste (richiede una region).",
+      "environmentVariable": "SHIPYARD_AIO_RESOURCE_GROUP",
+      "browse": "azureResourceGroup"
+    },
+    {
+      "id": "clusterName",
+      "label": "Nome cluster Arc",
+      "description": "Nome con cui il cluster k3s verra proiettato in Azure Arc.",
+      "environmentVariable": "SHIPYARD_AIO_CLUSTER_NAME"
+    },
+    {
+      "id": "storageAccount",
+      "label": "Storage account (nome globale)",
+      "description": "Nome globalmente univoco, 3-24 caratteri minuscoli e numeri, usato dallo schema registry.",
+      "environmentVariable": "SHIPYARD_AIO_STORAGE_ACCOUNT"
+    },
+    {
+      "id": "keyVault",
+      "label": "Key Vault",
+      "description": "Vault che conserva i segreti sincronizzati verso il cluster.",
+      "environmentVariable": "SHIPYARD_AIO_KEY_VAULT"
+    },
+    {
+      "id": "secretsIdentity",
+      "label": "Identity secret sync",
+      "description": "Managed identity dedicata alla lettura dei segreti dal Key Vault.",
+      "environmentVariable": "SHIPYARD_AIO_SECRETS_IDENTITY"
+    },
+    {
+      "id": "opsIdentity",
+      "label": "Identity AIO",
+      "description": "Managed identity applicativa assegnata all'istanza IoT Operations.",
+      "environmentVariable": "SHIPYARD_AIO_OPS_IDENTITY"
+    },
+    {
+      "id": "schemaRegistry",
+      "label": "Schema registry",
+      "description": "Registro dei contratti dati industriali collegato allo storage ADLS Gen2.",
+      "environmentVariable": "SHIPYARD_AIO_SCHEMA_REGISTRY"
+    },
+    {
+      "id": "customLocation",
+      "label": "Custom location",
+      "description": "Nome della custom location Arc in cui verra distribuita l'istanza AIO.",
+      "environmentVariable": "SHIPYARD_AIO_CUSTOM_LOCATION"
+    },
+    {
+      "id": "instanceName",
+      "label": "Istanza AIO",
+      "description": "Nome dell'istanza Azure IoT Operations e del relativo broker edge.",
+      "environmentVariable": "SHIPYARD_AIO_INSTANCE_NAME"
+    },
+    {
+      "id": "adrResourceGroup",
+      "label": "Resource group ADR esistente",
+      "description": "Resource group che contiene il namespace ADR da condividere con AIO.",
+      "environmentVariable": "SHIPYARD_ADR_RESOURCE_GROUP",
+      "browse": "azureResourceGroup"
+    },
+    {
+      "id": "namespaceResourceId",
+      "label": "Namespace ADR esistente",
+      "description": "Resource ID completo del namespace ADR collegato all'istanza AIO.",
+      "environmentVariable": "SHIPYARD_ADR_NAMESPACE_RESOURCE_ID",
+      "browse": "azureAdrNamespaceId"
+    }
+  ],
+  "steps": [
+    {
+      "id": "04",
+      "name": "Login Azure",
+      "description": "Autentica il nodo con device code e seleziona la subscription di lavoro.",
+      "expectedResult": "az account show in WSL punta alla subscription richiesta.",
+      "tips": [
+        "La separazione tenant/subscription evita di creare risorse nell'ambiente sbagliato."
+      ],
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro",
+        "tenantId",
+        "subscriptionId"
+      ],
+      "arguments": [
+        "-StepId",
+        "04"
+      ]
+    },
+    {
+      "id": "05",
+      "name": "Resource provider",
+      "description": "Abilita nella subscription i namespace ARM richiesti da Arc, AIO e Device Registry.",
+      "expectedResult": "Tutti i provider richiesti risultano Registered.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro"
+      ],
+      "arguments": [
+        "-StepId",
+        "05"
+      ]
+    },
+    {
+      "id": "08",
+      "name": "Storage account",
+      "description": "Crea lo storage gerarchico usato dallo schema registry.",
+      "expectedResult": "Esiste uno storage account StorageV2 con hierarchical namespace attivo.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro",
+        "storageAccount",
+        "resourceGroup",
+        "region"
+      ],
+      "arguments": [
+        "-StepId",
+        "08"
+      ]
+    },
+    {
+      "id": "09",
+      "name": "Key Vault",
+      "description": "Crea il deposito centralizzato dei segreti sincronizzati verso il cluster.",
+      "expectedResult": "Il Key Vault e' disponibile nel resource group AIO.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro",
+        "keyVault",
+        "resourceGroup",
+        "region"
+      ],
+      "arguments": [
+        "-StepId",
+        "09"
+      ]
+    },
+    {
+      "id": "10",
+      "name": "Identity secret sync",
+      "description": "Crea l'identita' dedicata che legge e sincronizza i segreti dal Key Vault.",
+      "expectedResult": "La managed identity esiste e dispone del ruolo configurato sul Key Vault.",
+      "tips": [
+        "Tenere separata questa identita' riduce i privilegi dei componenti applicativi."
+      ],
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro",
+        "secretsIdentity",
+        "keyVault",
+        "resourceGroup",
+        "region"
+      ],
+      "arguments": [
+        "-StepId",
+        "10"
+      ]
+    },
+    {
+      "id": "11",
+      "name": "Identity AIO",
+      "description": "Crea l'identita' applicativa usata dall'istanza IoT Operations.",
+      "expectedResult": "La user-assigned managed identity AIO e' disponibile.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro",
+        "opsIdentity",
+        "resourceGroup",
+        "region"
+      ],
+      "arguments": [
+        "-StepId",
+        "11"
+      ]
+    },
+    {
+      "id": "12",
+      "name": "Schema registry",
+      "description": "Crea il registro degli schemi dati e lo collega allo storage ADLS Gen2.",
+      "expectedResult": "Lo schema registry esiste e usa lo storage account selezionato.",
+      "tips": [
+        "Gli schemi rendono esplicito il contratto dei dati industriali scambiati."
+      ],
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro",
+        "subscriptionId",
+        "schemaRegistry",
+        "storageAccount",
+        "resourceGroup",
+        "projectName"
+      ],
+      "arguments": [
+        "-StepId",
+        "12"
+      ]
+    },
+    {
+      "id": "13",
+      "name": "Inizializza cluster",
+      "description": "Distribuisce sul cluster i componenti di base e le estensioni AIO.",
+      "expectedResult": "az iot ops init termina e le estensioni Arc richieste risultano installate.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro",
+        "subscriptionId",
+        "clusterName",
+        "resourceGroup"
+      ],
+      "arguments": [
+        "-StepId",
+        "13"
+      ]
+    },
+    {
+      "id": "14",
+      "name": "Istanza AIO",
+      "description": "Crea l'istanza IoT Operations, il broker MQTT e il collegamento al namespace ADR.",
+      "expectedResult": "L'istanza AIO e il broker risultano provisioned nella custom location.",
+      "tips": [
+        "Il namespace ADR e' il catalogo condiviso di device e asset.",
+        "Il broker abilita il piano dati MQTT locale sul nodo edge."
+      ],
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro",
+        "subscriptionId",
+        "clusterName",
+        "resourceGroup",
+        "schemaRegistry",
+        "customLocation",
+        "instanceName",
+        "adrResourceGroup",
+        "namespaceResourceId"
+      ],
+      "arguments": [
+        "-StepId",
+        "14"
+      ]
+    },
+    {
+      "id": "15",
+      "name": "Secret sync",
+      "description": "Collega Key Vault al cluster usando l'identita' dedicata.",
+      "expectedResult": "La risorsa secretsync dell'istanza e' abilitata e riferisce Key Vault e identity corretti.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro",
+        "resourceGroup",
+        "instanceName",
+        "keyVault",
+        "secretsIdentity"
+      ],
+      "arguments": [
+        "-StepId",
+        "15"
+      ]
+    },
+    {
+      "id": "16",
+      "name": "Assegna identity",
+      "description": "Associa la managed identity applicativa all'istanza AIO.",
+      "expectedResult": "L'istanza espone la user-assigned identity selezionata ed e' completamente configurata.",
+      "tips": [
+        "Questo chiude il percorso: host, cluster, Arc, servizi AIO e identita'."
+      ],
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro",
+        "resourceGroup",
+        "instanceName",
+        "opsIdentity"
+      ],
+      "arguments": [
+        "-StepId",
+        "16"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,414 @@
+{
+  "id": "azure-certificates",
+  "name": "Azure Certificates",
+  "description": "Catena a tre livelli (Root, Issuing, device) e certificato self-signed del device.",
+  "technology": "powershell",
+  "order": 35,
+  "preamble": [],
+  "operations": [
+    {
+      "id": "chain",
+      "name": "Crea catena a tre livelli",
+      "description": "Root CA e Issuing CA ADR con certificate policy, poi enrollment group DPS. Il certificato del device (terzo livello) viene emesso alla creazione del device.",
+      "actions": [
+        "02",
+        "03"
+      ]
+    },
+    {
+      "id": "ca",
+      "name": "Crea solo le CA e la policy",
+      "description": "Root CA, Issuing CA e certificate policy ADR, senza enrollment group.",
+      "actions": [
+        "02"
+      ]
+    },
+    {
+      "id": "enrollment",
+      "name": "Crea solo l'enrollment group",
+      "description": "Enrollment group DPS per una catena già esistente.",
+      "actions": [
+        "03"
+      ]
+    },
+    {
+      "id": "verify",
+      "name": "Verifica catena",
+      "description": "Controlla namespace, CA e policy.",
+      "actions": [
+        "04"
+      ]
+    },
+    {
+      "id": "device",
+      "name": "Genera certificato self-signed del device",
+      "description": "Certificato di un solo device, senza CA: IoT Hub registra l'impronta.",
+      "actions": [
+        "05"
+      ]
+    },
+    {
+      "id": "list",
+      "name": "Elenca certificati",
+      "description": "Certificati presenti nel progetto.",
+      "actions": [
+        "06"
+      ]
+    },
+    {
+      "id": "rotate",
+      "name": "Ruota certificato del device (secondario)",
+      "description": "Prima fase della rotazione x509_thumbprint: nuovo certificato come secondario, primario invariato.",
+      "actions": [
+        "07"
+      ]
+    },
+    {
+      "id": "promote",
+      "name": "Promuovi il secondario (scambia)",
+      "description": "Seconda fase: il certificato secondario diventa primario.",
+      "actions": [
+        "08"
+      ]
+    },
+    {
+      "id": "remove-secondary",
+      "name": "Rimuovi il secondario obsoleto",
+      "description": "Dopo una rotazione completata toglie il certificato secondario; il primario resta invariato.",
+      "actions": [
+        "10"
+      ],
+      "destructive": true
+    },
+    {
+      "id": "renew-leaf",
+      "name": "Rinnova il certificato leaf (x509_ca)",
+      "description": "Per un device con catena ADR: chiede a DPS un nuovo certificato con nuova chiave e CSR. I file precedenti restano nella loro cartella.",
+      "actions": [
+        "09"
+      ]
+    }
+  ],
+  "documentation": "../README.md",
+  "parameters": [
+    {
+      "id": "tenantId",
+      "label": "Tenant Azure",
+      "description": "Directory Microsoft Entra che contiene account e subscription da usare.",
+      "environmentVariable": "SHIPYARD_TENANT_ID",
+      "browse": "azureTenant"
+    },
+    {
+      "id": "subscriptionId",
+      "label": "Subscription Azure",
+      "description": "Confine amministrativo e di fatturazione in cui verranno create le risorse.",
+      "environmentVariable": "SHIPYARD_SUBSCRIPTION_ID",
+      "browse": "azureSubscription"
+    },
+    {
+      "id": "region",
+      "label": "Regione preview ADR + IoT Hub",
+      "description": "Default: region del progetto, sovrascrivibile per questa operazione. Public preview: Australia East, Japan East, Central US o UK South.",
+      "environmentVariable": "SHIPYARD_REGION",
+      "browse": "azureAdrIotHubPreviewLocation"
+    },
+    {
+      "id": "adrResourceGroup",
+      "label": "Resource group del namespace ADR",
+      "description": "Resource group del namespace ADR che contiene Root CA, Issuing CA e certificate policy. Viene condiviso con la procedura ADR.",
+      "environmentVariable": "SHIPYARD_ADR_RESOURCE_GROUP",
+      "browse": "azureResourceGroup"
+    },
+    {
+      "id": "namespaceName",
+      "label": "Namespace ADR",
+      "description": "Namespace esistente che diventera il catalogo condiviso dei device.",
+      "environmentVariable": "SHIPYARD_ADR_NAMESPACE_NAME",
+      "browse": "azureAdrNamespace"
+    },
+    {
+      "id": "rootCaName",
+      "label": "Root CA ADR",
+      "description": "Primo livello PKI; deve avere un nome diverso dalla Issuing CA.",
+      "environmentVariable": "SHIPYARD_ADR_ROOT_CA_NAME"
+    },
+    {
+      "id": "issuingCaName",
+      "label": "Issuing CA ADR",
+      "description": "CA di tipo ICA usata per emettere certificati; deve avere un nome diverso dalla Root CA.",
+      "environmentVariable": "SHIPYARD_ADR_ISSUING_CA_NAME"
+    },
+    {
+      "id": "policyName",
+      "label": "Certificate policy",
+      "description": "Policy applicata alla Issuing CA; convenzione suggerita: <ca>-cp.",
+      "environmentVariable": "SHIPYARD_ADR_POLICY_NAME"
+    },
+    {
+      "id": "certificateValidityDays",
+      "label": "Validita certificati device (giorni)",
+      "description": "Durata dei certificati emessi; una durata breve riduce il rischio ma aumenta i rinnovi.",
+      "environmentVariable": "SHIPYARD_ADR_CERT_VALIDITY_DAYS",
+      "choices": [
+        "30",
+        "60",
+        "90"
+      ]
+    },
+    {
+      "id": "resourceGroup",
+      "label": "Resource group (DPS / IoT Hub)",
+      "description": "Resource group di DPS e IoT Hub: enrollment group, ed elenco/rotazione dei certificati del device.",
+      "environmentVariable": "SHIPYARD_IOTHUB_RESOURCE_GROUP",
+      "browse": "azureResourceGroup"
+    },
+    {
+      "id": "dpsName",
+      "label": "DPS",
+      "description": "DPS collegato al namespace ADR in cui creare l'enrollment group.",
+      "environmentVariable": "SHIPYARD_DPS_NAME",
+      "browse": "azureDps"
+    },
+    {
+      "id": "enrollmentId",
+      "label": "Enrollment group ID",
+      "description": "Identificatore stabile del gruppo DPS che usa la gerarchia X.509 ADR.",
+      "environmentVariable": "SHIPYARD_DPS_ENROLLMENT_ID"
+    },
+    {
+      "id": "deviceId",
+      "label": "Device ID",
+      "description": "Device a cui e' destinato il certificato self-signed, o di cui si ruota il certificato; compare nel Common Name.",
+      "environmentVariable": "SHIPYARD_DEVICE_ID"
+    },
+    {
+      "id": "certificateValidDays",
+      "label": "Validità certificato self-signed (giorni)",
+      "description": "Durata del certificato generato localmente; la chiave privata resta nel path di configurazione.",
+      "environmentVariable": "SHIPYARD_DEVICE_CERTIFICATE_VALID_DAYS",
+      "default": "365"
+    },
+    {
+      "id": "hubName",
+      "label": "Nome IoT Hub",
+      "description": "IoT Hub esistente che contiene il device di cui ruotare il certificato.",
+      "environmentVariable": "SHIPYARD_IOTHUB_NAME",
+      "browse": "azureIotHub"
+    }
+  ],
+  "steps": [
+    {
+      "id": "01",
+      "name": "Contesto Azure e provider",
+      "description": "Seleziona il contesto Azure, fissa l'estensione azure-iot e registra il provider ADR.",
+      "expectedResult": "Azure CLI usa il contesto selezionato.",
+      "script": "procedure.ps1",
+      "arguments": [
+        "-StepId",
+        "01"
+      ],
+      "parameters": [
+        "tenantId",
+        "subscriptionId"
+      ]
+    },
+    {
+      "id": "02",
+      "name": "Root CA, Issuing CA e policy",
+      "description": "Crea i primi due livelli della catena e la certificate policy ADR, validando nomi e tipi.",
+      "expectedResult": "Root e Issuing CA esistono con tipi distinti e la policy è associata alla Issuing CA.",
+      "tips": [
+        "Root CA e Issuing CA devono avere nomi diversi.",
+        "Il terzo livello, il certificato del device, nasce dalla CSR del device e viene emesso da DPS."
+      ],
+      "script": "procedure.ps1",
+      "arguments": [
+        "-StepId",
+        "02"
+      ],
+      "parameters": [
+        "region",
+        "adrResourceGroup",
+        "namespaceName",
+        "rootCaName",
+        "issuingCaName",
+        "policyName",
+        "certificateValidityDays"
+      ],
+      "dependsOn": [
+        "01"
+      ]
+    },
+    {
+      "id": "03",
+      "name": "Enrollment group DPS",
+      "description": "Crea l'enrollment group che riferisce Issuing CA e policy ADR.",
+      "expectedResult": "L'enrollment group esiste ed è associato alla catena.",
+      "script": "procedure.ps1",
+      "arguments": [
+        "-StepId",
+        "03"
+      ],
+      "parameters": [
+        "resourceGroup",
+        "adrResourceGroup",
+        "namespaceName",
+        "dpsName",
+        "enrollmentId",
+        "issuingCaName",
+        "policyName"
+      ],
+      "dependsOn": [
+        "01"
+      ]
+    },
+    {
+      "id": "04",
+      "name": "Verifica catena",
+      "description": "Mostra namespace, Root CA, Issuing CA e policy in sola lettura.",
+      "expectedResult": "Tutti gli elementi della catena sono leggibili.",
+      "script": "procedure.ps1",
+      "arguments": [
+        "-StepId",
+        "04"
+      ],
+      "parameters": [
+        "subscriptionId",
+        "adrResourceGroup",
+        "namespaceName",
+        "rootCaName",
+        "issuingCaName",
+        "policyName"
+      ],
+      "dependsOn": [
+        "01"
+      ]
+    },
+    {
+      "id": "05",
+      "name": "Certificato self-signed del device",
+      "description": "Genera chiave ECC P-384 e certificato self-signed per un device, in locale.",
+      "expectedResult": "Certificato e chiave privata sono nella cartella certificates del progetto; il certificato è registrato nell'inventario.",
+      "tips": [
+        "IoT Hub memorizza soltanto l'impronta (thumbprint): usare poi «Crea device» con x509_thumbprint e origine «certificato esistente».",
+        "La chiave privata resta nella configuration root e non viene mai inviata ad Azure."
+      ],
+      "script": "procedure.ps1",
+      "arguments": [
+        "-StepId",
+        "05"
+      ],
+      "parameters": [
+        "deviceId",
+        "certificateValidDays"
+      ]
+    },
+    {
+      "id": "06",
+      "name": "Elenca certificati",
+      "description": "Elenca i certificati del progetto con subject, issuer, thumbprint e scadenza. Le chiavi private non vengono lette.",
+      "expectedResult": "I certificati del progetto sono visibili.",
+      "script": "procedure.ps1",
+      "arguments": [
+        "-StepId",
+        "06"
+      ],
+      "parameters": []
+    },
+    {
+      "id": "07",
+      "name": "Ruota certificato del device (aggiungi secondario)",
+      "description": "Genera un nuovo certificato self-signed e lo imposta come thumbprint secondario del device; il primario resta valido.",
+      "expectedResult": "Il device ha primario invariato e il nuovo certificato come secondario.",
+      "tips": [
+        "Solo per device con autenticazione x509_thumbprint.",
+        "Se il device ha gia' un secondario lo step si ferma: non viene mai sovrascritto.",
+        "Il device deve poi usare il nuovo certificato; quando si connette con successo, eseguire «Promuovi il secondario»."
+      ],
+      "script": "procedure.ps1",
+      "arguments": [
+        "-StepId",
+        "07"
+      ],
+      "parameters": [
+        "hubName",
+        "resourceGroup",
+        "deviceId",
+        "certificateValidDays"
+      ],
+      "dependsOn": [
+        "01"
+      ]
+    },
+    {
+      "id": "08",
+      "name": "Scambia primario e secondario",
+      "description": "Rende primario il certificato secondario e lascia il precedente primario come secondario.",
+      "expectedResult": "Il nuovo certificato e' primario; il vecchio resta come fallback.",
+      "tips": [
+        "Da eseguire dopo aver verificato che il device si connette con il nuovo certificato."
+      ],
+      "script": "procedure.ps1",
+      "arguments": [
+        "-StepId",
+        "08"
+      ],
+      "parameters": [
+        "hubName",
+        "resourceGroup",
+        "deviceId"
+      ],
+      "dependsOn": [
+        "01"
+      ]
+    },
+    {
+      "id": "09",
+      "name": "Rinnova certificato leaf x509_ca",
+      "description": "Richiede a DPS un nuovo certificato operativo per il device, con nuova chiave privata e CSR.",
+      "expectedResult": "Nuova catena emessa (issued-chain.pem) registrata nell'inventario; i file precedenti non vengono toccati.",
+      "tips": [
+        "Per device registrati con x509_ca; il vecchio certificato resta valido fino alla sua scadenza.",
+        "Il device deve essere riconfigurato con la nuova chiave e il nuovo certificato."
+      ],
+      "script": "procedure.ps1",
+      "arguments": [
+        "-StepId",
+        "09"
+      ],
+      "parameters": [
+        "hubName",
+        "resourceGroup",
+        "dpsName",
+        "enrollmentId",
+        "deviceId"
+      ],
+      "dependsOn": [
+        "01"
+      ]
+    },
+    {
+      "id": "10",
+      "name": "Rimuovi certificato secondario",
+      "description": "Toglie il thumbprint secondario del device dopo una rotazione completata.",
+      "expectedResult": "Il device ha solo il thumbprint primario.",
+      "tips": [
+        "Da eseguire solo quando nessun device usa più il certificato precedente."
+      ],
+      "script": "procedure.ps1",
+      "arguments": [
+        "-StepId",
+        "10"
+      ],
+      "parameters": [
+        "hubName",
+        "resourceGroup",
+        "deviceId"
+      ],
+      "dependsOn": [
+        "01"
+      ],
+      "destructive": true
+    }
+  ]
+}

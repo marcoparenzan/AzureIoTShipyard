@@ -1,0 +1,217 @@
+@implements IDisposable
+@inject IDesktopService Service
+@inject IResourceInventory Inventory
+
+<div class="h-screen flex flex-col overflow-hidden">
+    <header class="flex flex-wrap items-center gap-3 px-5 py-3 border-b border-slate-800 bg-slate-900">
+        <div class="shrink-0"><h1 class="font-bold tracking-widest text-sky-400">AZURE IOT SHIPYARD</h1><p class="text-xs text-slate-400">Desktop operativo · PowerShell</p></div>
+        <div class="w-64"><select @key="projectSelectionVersion" aria-label="Progetto corrente" value="@Service.CurrentProject.Name" @onchange="ChangeProject" disabled="@Locked">@foreach(var project in Service.Projects){<option value="@project.Name">@project.Name</option>}</select></div>
+        <button class="px-3 py-2 rounded bg-sky-700" aria-label="Apri nuovo progetto" disabled="@Locked" @onclick="OpenNewProject">Nuovo progetto…</button>
+        <button class="px-3 py-2 rounded bg-slate-800" disabled="@Locked" @onclick="OpenProject">Apri cartella</button>
+<button class="px-3 py-2 rounded bg-slate-800" @onclick="OpenPrerequisites">Prerequisiti</button>
+        <span class="ml-auto text-xs text-slate-400 truncate">@Service.CurrentProject.Path</span>
+    </header>
+    <section aria-label="Contesto Azure del progetto" class="flex flex-wrap items-center gap-x-6 gap-y-1 px-5 py-2 border-b border-slate-800 bg-slate-900/60 text-xs text-slate-400">
+        <span class="uppercase tracking-widest text-slate-500">Contesto Azure</span>
+        <span>Tenant <strong class="text-slate-200" title="@projectContext.Tenant">@(projectContext.TenantName.Length > 0 ? projectContext.TenantName : Shown(projectContext.Tenant))</strong></span>
+        <span>Subscription <strong class="text-slate-200" title="@projectContext.Subscription">@(projectContext.SubscriptionName.Length > 0 ? projectContext.SubscriptionName : Shown(projectContext.Subscription))</strong></span>
+        <span>Ambiente <strong class="text-slate-200">@(ProjectEnvironment == "custom" && projectContext.EnvironmentKey.Length > 0 ? projectContext.EnvironmentKey : EnvironmentLabel(ProjectEnvironment))</strong></span>
+        <span>Region <strong class="text-slate-200">@Shown(projectRegion)</strong></span>
+        <button class="ml-auto px-3 py-1 rounded bg-slate-800" disabled="@Locked" @onclick="OpenContext">Modifica contesto…</button>
+    </section>
+    <div class="flex flex-1 min-h-0">
+        <aside aria-label="Procedure" class="@(shell.SidebarCollapsed ? "w-14 p-2" : "w-72 p-4") shrink-0 border-r border-slate-800 overflow-y-auto bg-slate-900/40">
+            <button class="@(shell.SidebarCollapsed ? "w-full" : "mb-3") px-2 py-1 rounded bg-slate-800 text-xs" aria-label="@(shell.SidebarCollapsed ? "Mostra elenco procedure" : "Nascondi elenco procedure")" aria-expanded="@(shell.SidebarCollapsed ? "false" : "true")" title="@(shell.SidebarCollapsed ? "Mostra elenco procedure" : "Nascondi elenco procedure")" @onclick="ToggleSidebar">@(shell.SidebarCollapsed ? "»" : "« Nascondi")</button>
+            <button aria-label="Risorse Azure" title="Risorse Azure" disabled="@Locked" @onclick="ShowStart" class="w-full @(shell.SidebarCollapsed ? "mb-0 py-2 text-sm" : "text-left p-3 mb-4") rounded @(startPage ? "bg-sky-900 text-sky-200" : "bg-slate-900 hover:bg-slate-800")">@(shell.SidebarCollapsed ? "☁" : "☁ Risorse Azure")</button>
+            @if(shell.SidebarCollapsed){
+                @for(var index = 0; index < Service.Procedures.Count; index++){var item = Service.Procedures[index]; var position = index + 1; <button aria-label="@item.Name" title="@item.Name" disabled="@Locked" @onclick="() => Choose(item)" class="w-full mt-2 py-2 rounded text-sm @(procedure == item && !startPage ? "bg-sky-900 text-sky-200" : "bg-slate-900 hover:bg-slate-800")">@position</button>}
+            } else {
+            <p class="text-xs uppercase tracking-widest text-slate-500 mb-4">Procedure disponibili</p>
+            <input aria-label="Cerca procedure" placeholder="Cerca procedure…" class="mb-3" @bind="procedureSearch" @bind:event="oninput" />
+            @if(Service.Procedures.Count == 0){<p>Nessuna procedura disponibile.</p>}
+            else if(!FilteredProcedures.Any()){<p>Nessuna procedura corrisponde alla ricerca.</p>}
+            @foreach(var item in FilteredProcedures){<button disabled="@Locked" @onclick="() => Choose(item)" class="w-full text-left p-3 mb-2 rounded @(procedure == item && !startPage ? "bg-sky-900 text-sky-200" : "bg-slate-900 hover:bg-slate-800")"><span class="block font-medium">@item.Name</span><span class="text-xs text-slate-400">@(item.Operations.Count > 0 ? item.Operations.Count + " operazioni" : item.Steps.Count + " step") · @item.Technology</span></button>}
+            }
+        </aside>
+        <main class="flex-1 min-w-0 flex flex-col">
+            <div class="flex-1 min-h-0 overflow-y-auto p-6">
+@if(startPage){
+<section aria-label="Panoramica risorse Azure">
+    <h2 class="text-2xl font-semibold">Risorse Azure · @Service.CurrentProject.Name</h2>
+    <p class="text-slate-400 mt-2 mb-4">Panoramica di sola lettura di ciò che esiste nella subscription del progetto, raggruppata per ruolo. Non salva nulla e non modifica Azure.</p>
+    <div class="flex flex-wrap items-center gap-3 mb-4">
+        <button class="px-3 py-2 rounded bg-sky-700" disabled="@(Locked || projectContext.Subscription.Length == 0)" @onclick="LoadOverview">@(overviewLoaded ? "Aggiorna da Azure" : "Carica risorse da Azure")</button>
+        <button class="px-3 py-2 rounded bg-slate-800" disabled="@busy" @onclick="OpenLog">Output</button>
+        <button class="ml-auto px-3 py-2 rounded bg-slate-700" disabled="@Locked" @onclick="ShowProcedures">Vai alle procedure →</button>
+    </div>
+    @if(projectContext.Subscription.Length == 0){<p class="text-sm text-amber-300">Imposta tenant e subscription nel contesto Azure del progetto («Modifica contesto…») per vedere le risorse.</p>}
+    else if(!overviewLoaded){<p class="text-sm text-slate-400">Premi «Carica risorse da Azure»: serve il login e l'output mostra il codice device-code.</p>}
+    else {
+        <div class="flex flex-wrap gap-3 mb-4">
+            <select class="!w-64" aria-label="Filtra per resource group" @bind="overviewGroup"><option value="">Tutti i resource group</option>@foreach(var group in overview.Select(r => r.Group).Where(g => g.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase)){<option value="@group">@group</option>}</select>
+            <input class="!w-64" aria-label="Cerca nelle risorse Azure" placeholder="Cerca per nome, tipo o ID…" @bind="overviewSearch" @bind:event="oninput" />
+            <span class="text-xs text-slate-400 self-center">@OverviewFiltered.Count() di @overview.Count risorse</span>
+        </div>
+        @if(!OverviewFiltered.Any()){<p class="text-sm text-slate-400">@(overview.Count == 0 ? "Nessuna risorsa nella subscription." : "Nessuna risorsa corrisponde ai filtri.")</p>}
+        @foreach(var role in OverviewRoles){
+            <details open class="mb-3" aria-label="@role.Key">
+                <summary class="cursor-pointer font-semibold text-sky-400">@role.Key · @role.Count()</summary>
+                @foreach(var item in role){
+                    <article @key="item.Id" class="border border-slate-800 rounded p-3 mt-2">
+                        <strong>@item.Name</strong><span class="text-xs text-slate-400"> · @ShortType(item.Type)</span>@if(item.Location.Length > 0){<span class="text-xs text-slate-400"> · @item.Location</span>}@if(item.Group.Length > 0){<span class="text-xs text-slate-500"> · rg: @item.Group</span>}
+                        <p class="text-xs break-all text-slate-500">@item.Id</p>
+                    </article>
+                }
+            </details>
+        }
+    }
+    <p role="status" class="text-xs text-amber-300 mt-4">@status</p>
+</section>
+} else {
+                @if(procedure is not null){                    <h2 class="text-2xl font-semibold">@procedure.Name</h2><p class="text-slate-400 mt-2 mb-6">@procedure.Description</p>
+                    <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                        @if(procedure.Operations.Count > 0){
+                        <section><h3 class="font-semibold text-sky-400 mb-3">1 · Operazione</h3>
+                            <div role="radiogroup" aria-label="Operazione">
+                            @foreach(var op in procedure.Operations){<label class="block rounded border p-3 mb-2 @(op.Id == operationId ? "border-sky-600 bg-sky-950/30" : "border-slate-800")"><div class="flex gap-3 items-center"><input class="!w-4" type="radio" name="operation" aria-label="@op.Name" checked="@(op.Id == operationId)" disabled="@Locked" @onchange="() => ChooseOperation(op.Id)"/><strong class="text-sm">@op.Name</strong>@if(op.Destructive){<span class="text-xs text-red-400">Distruttivo</span>}</div><p class="text-xs text-slate-400 mt-2">@op.Description</p>@if(op.Id == operationId){<p class="text-xs text-slate-500 mt-1">@op.ExpectedResult</p>@foreach(var tip in op.Tips){<p class="text-xs text-slate-400 mt-1">• @tip</p>}}</label>}
+                            </div>
+                            <p class="text-xs text-slate-500 mt-3">Contesto Azure (login e provider) automatico prima di ogni operazione.</p>
+                            <p class="text-xs text-slate-400 mt-1">Cosa farà: @string.Join(" → ", Steps.Where(s => !IsPreamble(s.Id)).Select(s => s.Name))</p>
+                        </section>
+                    } else {
+                        <section><div class="flex justify-between items-center mb-3"><h3 class="font-semibold text-sky-400">1 · Step e dipendenze</h3><button class="text-xs text-sky-300" disabled="@Locked" @onclick="SelectAll">Seleziona percorso principale</button></div>
+                            @foreach(var step in procedure.Steps){<label class="block rounded border border-slate-800 p-3 mb-2"><div class="flex gap-3 items-center"><input class="!w-4" type="checkbox" aria-label="@step.Name" checked="@Steps.Any(s => s.Id.Equals(step.Id, StringComparison.OrdinalIgnoreCase))" disabled="@(Locked || IsDependency(step.Id))" @onchange="e => Toggle(step.Id, (bool)e.Value!)"/><strong class="text-sm">@step.Name</strong>@if(step.Destructive){<span class="text-xs text-red-400">Distruttivo</span>}@if(step.Optional){<span class="text-xs text-amber-400">Opzionale</span>}@if(IsDependency(step.Id)){<span class="text-xs text-sky-300">Dipendenza automatica</span>}</div><p class="text-xs text-slate-400 mt-2">@step.Description</p><p class="text-xs text-slate-500 mt-1">@step.ExpectedResult</p>@foreach(var tip in step.Tips){<p class="text-xs text-slate-400 mt-1">• @tip</p>}</label>}
+                            <p class="text-xs text-slate-400 mt-3">Ordine effettivo: @string.Join(" → ", Steps.Select(x => x.Id))</p>
+                        </section>
+                    }
+                        <section><div class="flex justify-between items-center mb-3"><h3 class="font-semibold text-sky-400">2 · Configurazione del progetto</h3><button class="px-2 py-1 rounded bg-slate-800 text-xs" title="Cerca in Azure le risorse del progetto (tag project/module/environment/region) e compila i campi vuoti che hanno un solo candidato" disabled="@(Locked || projectContext.Subscription.Length == 0)" @onclick="DeduceFromTags">Deduci dai tag</button></div>
+                            @{ RenderFragment<ProcedureParameter> field = parameter => @<div class="mb-4"><label class="block text-sm mb-1">@parameter.Label @(parameter.Required ? "*" : "")</label><div class="flex gap-2">
+                                @if(parameter.Choices.Count > 0){<select aria-label="@parameter.Label" aria-invalid="@validation.Contains(parameter.Id)" disabled="@Locked" value="@Value(parameter.Id)" @onchange="e => SetValue(parameter.Id,e.Value?.ToString())"><option value="">Seleziona…</option>@foreach(var choice in parameter.Choices){<option value="@choice">@choice</option>}</select>}
+                                else {<input aria-label="@parameter.Label" aria-invalid="@validation.Contains(parameter.Id)" disabled="@Locked" type="@(parameter.Secret ? "password" : "text")" placeholder="@Hint(parameter)" value="@Value(parameter.Id)" @onchange="e => SetValue(parameter.Id,e.Value?.ToString())"/>}
+                                @if(!string.IsNullOrEmpty(parameter.Browse)){<button disabled="@Locked" class="px-3 rounded bg-sky-900" @onclick="() => Browse(parameter)">Sfoglia</button>}
+                            </div><p class="text-xs text-slate-500 mt-1">@parameter.Description</p>@if(Preview(parameter) is { } preview){<div class="mt-2 rounded border border-slate-800 bg-slate-900/60 p-2 text-xs"><p class="text-sky-400">Anteprima nome: <span class="font-mono">@preview</span> <span class="text-slate-500">@(Value(parameter.Id).Length > 0 ? "· il campo sopra la sostituisce" : "· usata se il campo è vuoto")</span>@if(Value(parameter.Id) != preview){<button class="ml-2 px-2 rounded bg-slate-800" aria-label="Usa anteprima di @parameter.Label" disabled="@Locked" @onclick="() => UseSuggestion(parameter)">Usa</button>}</p>@if(Collision(parameter) is { } collision){<p class="text-amber-400 mt-1">Collisione: @collision</p>}@if(ModuleAllowed(parameter)){<label class="flex items-center gap-2 mt-2 text-slate-400"><input class="!w-4" type="checkbox" aria-label="Modulo nel nome di @parameter.Label" checked="@(ModuleOf(parameter).Length > 0)" disabled="@Locked" @onchange="e => SetUseModule(parameter, (bool)e.Value!)" />Modulo<input class="!w-32" aria-label="Modulo di @parameter.Label" placeholder="opzionale" value="@ModuleOf(parameter)" disabled="@Locked" @onchange="e => SetModule(parameter, e.Value?.ToString())" /></label>}<div class="flex flex-wrap gap-x-5 gap-y-1 mt-2 text-slate-400"><label class="flex items-center gap-2"><input class="!w-4" type="checkbox" aria-label="Ambiente nel nome di @parameter.Label" checked="@(!noEnvironment.Contains(parameter.Id))" disabled="@Locked" @onchange="e => SetUseEnvironment(parameter, (bool)e.Value!)" />Ambiente</label><label class="flex items-center gap-2"><input class="!w-4" type="checkbox" aria-label="Region nel nome di @parameter.Label" checked="@(!noRegion.Contains(parameter.Id))" disabled="@Locked" @onchange="e => SetUseRegion(parameter, (bool)e.Value!)" />Region</label><label class="flex items-center gap-2"><input class="!w-4" type="checkbox" aria-label="Hash nel nome di @parameter.Label" checked="@withHash.Contains(parameter.Id)" disabled="@Locked" @onchange="e => SetUseHash(parameter, (bool)e.Value!)" />Hash</label></div></div>}@if(NameWarning(parameter) is { } nameWarning){<p class="text-xs text-amber-400 mt-1">Attenzione: @nameWarning</p>}@if(validation.Contains(parameter.Id)){<p role="alert" class="text-xs text-red-400">Campo obbligatorio: @parameter.Label</p>}</div>; }
+                            @if(AdrNamespaceParameter is { } adr){
+                                <div role="note" aria-label="Namespace ADR esistente" class="mb-4 rounded border @(Value(adr.Id).Length > 0 ? "border-sky-700 bg-sky-950/30" : "border-amber-600 bg-amber-950/20") p-3">
+                                    <p class="font-semibold text-sky-300">Namespace ADR esistente</p>
+                                    <p class="text-xs text-slate-300 mt-1">Questa operazione non crea il namespace: si aggancia a uno già esistente (creato con «Azure IoT ADR»). Sceglilo per primo con Sfoglia.</p>
+                                    <p class="text-xs mt-2 @(Value(adr.Id).Length > 0 ? "text-emerald-300" : "text-amber-300")">@(Value(adr.Id).Length > 0 ? "Namespace scelto: " + Value(adr.Id) : "Nessun namespace scelto: è obbligatorio.")</p>
+                                </div>
+                            }
+                            @foreach(var parameter in MainParameters){@field(parameter)}
+                            @if(NameParameters.Any()){
+                                <div class="mb-4 rounded border border-slate-800">
+                                    <button class="w-full flex justify-between items-center px-3 py-2 text-sm" aria-expanded="@(namesOpen ? "true" : "false")" aria-controls="resource-names" @onclick="() => namesOpen = !namesOpen"><span>@(namesOpen ? "▾" : "▸") Nomi delle risorse (@NameParameters.Count())</span><span class="text-xs text-slate-400">vuoto = nome composto automaticamente@(NameParameters.Count(p => NameWarning(p) is not null) is > 0 and var warnings ? " · " + warnings + " avvisi" : "")</span></button>
+                                    @if(namesOpen){<div id="resource-names" class="px-3 pt-3">@foreach(var parameter in NameParameters){@field(parameter)}</div>}
+                                </div>
+                            }
+                        </section>
+                    </div>
+                }
+                else {<p class="mb-5 text-slate-400">Il catalogo è vuoto. Puoi gestire progetti e risorse locali.</p>}
+}
+            </div>
+            @if(!startPage){
+            <div class="border-t border-slate-800 px-5 py-3 flex flex-wrap gap-2 items-center bg-slate-900">
+                <select class="!w-40" aria-label="Tipo risorse da esplorare" @bind="resourceKind" disabled="@Locked"><option value="azureResources">Tutte le risorse</option><option value="azureResourceGroup">Resource group</option><option value="azureVirtualNetwork">LAN / VNet</option><option value="azureSubnet">Subnet</option><option value="azureVirtualMachine">VM</option><option value="azureIotHub">IoT Hub</option><option value="azureDps">DPS</option><option value="azureAdrNamespace">Namespace ADR (nome)</option><option value="azureAdrNamespaceId">Namespace ADR (ID)</option><option value="azureAioInstance">Istanza AIO</option><option value="azureManagedIdentity">Managed identity</option><option value="configurationCertificate">Certificati</option></select>
+                @if(resourceKind == "azureSubnet") { <input class="!w-64" aria-label="ID ARM VNet" placeholder="ID ARM della VNet" @bind="explorerVnetId" disabled="@Locked" /><select class="!w-48" aria-label="VNet salvata" @bind="explorerVnetId" disabled="@Locked"><option value="">VNet dal progetto…</option>@foreach(var vnet in savedResources.Where(r => r.Kind.Equals("azurevirtualnetwork",StringComparison.OrdinalIgnoreCase))) {<option value="@vnet.Value">@vnet.Label</option>}</select> }
+<button class="px-3 py-2 bg-slate-700 rounded" disabled="@Locked" @onclick="ExploreResources">Esplora</button>
+                <button class="px-4 py-2 bg-slate-700 rounded" disabled="@Locked" @onclick="Save">Salva parametri</button>
+                <button class="px-4 py-2 bg-slate-700 rounded" disabled="@(Locked || procedure is null)" @onclick="Export">Esporta .ps1 manuale</button>
+                <button class="px-4 py-2 bg-sky-900 rounded" disabled="@(Locked || Steps.Count == 0)" @onclick="() => Run(true)">Dry run</button>
+                <button class="px-4 py-2 bg-sky-600 rounded font-semibold" disabled="@(Locked || Steps.Count == 0)" @onclick="() => Run(false)">Esegui</button>
+                <button class="px-4 py-2 bg-red-900 rounded" disabled="@(!busy)" @onclick="() => cancellation?.Cancel()">Annulla</button>
+                <button class="px-4 py-2 bg-slate-700 rounded" disabled="@busy" @onclick="OpenLog">Output</button>
+                <span role="status" class="text-xs text-amber-300">@status @(Dirty && !status.Contains("non salvate") ? " · Modifiche non salvate" : "")</span>
+            </div>
+            }
+        </main>
+    </div>
+</div>
+@if(dialog == "project"){
+    <div class="fixed inset-0 bg-black/70 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-label="Nuovo progetto">
+        <section class="bg-slate-900 rounded-xl border border-slate-700 w-full max-w-md p-6">
+            <h2 class="text-lg mb-4">Nuovo progetto</h2>
+            <input aria-label="Nome del nuovo progetto" placeholder="Nome nuovo progetto" @bind="newProject" disabled="@Locked" />
+            <p class="text-xs text-slate-400 mt-2">@status</p>
+            <div class="flex gap-3 mt-5"><button class="px-3 py-2 rounded bg-sky-700" disabled="@Locked" @onclick="CreateProject">Crea progetto</button><button class="px-3 py-2 rounded bg-slate-800" @onclick="CloseDialog">Annulla</button></div>
+        </section>
+    </div>
+}
+@if(dialog == "prerequisites"){
+    <div class="fixed inset-0 bg-black/70 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-label="Prerequisiti locali">
+        <section class="bg-slate-900 rounded-xl border border-slate-700 w-full max-w-3xl max-h-full overflow-y-auto p-6 text-sm text-slate-300">
+            <Prerequisites />
+            <div class="flex justify-end mt-5"><button class="px-3 py-2 rounded bg-slate-800" @onclick="CloseDialog">Chiudi</button></div>
+        </section>
+    </div>
+}
+@if(dialog == "context"){
+    <div class="fixed inset-0 bg-black/70 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-label="Modifica contesto Azure">
+        <section class="bg-slate-900 rounded-xl border border-slate-700 w-full max-w-3xl max-h-full overflow-y-auto p-6 text-sm text-slate-300">
+            <h2 class="text-lg text-slate-100 mb-4">Contesto Azure del progetto</h2>
+            <div class="grid gap-3">
+                <label class="flex items-center gap-2">Tenant <input class="w-72" aria-label="Tenant del progetto" placeholder="Tenant (GUID)" title="Directory Microsoft Entra del progetto, condivisa da tutte le procedure" value="@projectContext.Tenant" disabled="@Locked" @onchange="ChangeProjectTenant" />@if(projectContext.TenantName.Length > 0){<span class="text-sky-300 max-w-48 truncate" title="@projectContext.TenantName">@projectContext.TenantName</span>}</label>
+                <button class="px-3 py-2 rounded bg-slate-800" aria-label="Sfoglia tenant del progetto" disabled="@Locked" @onclick="BrowseProjectTenant">Sfoglia tenant</button>
+                <label class="flex items-center gap-2">Subscription <input class="w-72" aria-label="Subscription del progetto" placeholder="Subscription (GUID)" title="Subscription del tenant selezionato; cambiando tenant viene azzerata" value="@projectContext.Subscription" disabled="@Locked" @onchange="ChangeProjectSubscription" />@if(projectContext.SubscriptionName.Length > 0){<span class="text-sky-300 max-w-48 truncate" title="@projectContext.SubscriptionName">@projectContext.SubscriptionName</span>}</label>
+                <button class="px-3 py-2 rounded bg-slate-800" aria-label="Sfoglia subscription del progetto" disabled="@Locked" @onclick="BrowseProjectSubscription">Sfoglia subscription</button>
+                <label class="flex items-center gap-2">Ambiente <select class="w-28" aria-label="Ambiente del progetto" title="Tag environment e profilo di rete delle risorse del progetto; «nessuno» = nessun token nei nomi e nessun tag" value="@ProjectEnvironment" disabled="@Locked" @onchange="ChangeProjectEnvironment">@foreach(var name in EnvironmentNames){<option value="@name">@EnvironmentLabel(name)</option>}</select></label>
+                @if(ProjectEnvironment == "custom"){<input class="w-36" aria-label="Chiave ambiente del progetto" placeholder="Chiave ambiente" value="@projectContext.EnvironmentKey" disabled="@Locked" @onchange="ChangeProjectEnvironmentKey" />}
+                <label class="flex items-center gap-2">Region <input class="w-44" list="azure-regions" aria-label="Region del progetto" title="Region predefinita del progetto: scegli dall'elenco, digita o usa Sfoglia; ogni operazione puo' sovrascriverla" placeholder="(opzionale)" value="@projectRegion" disabled="@Locked" @onchange="ChangeProjectRegion" /></label>
+                <datalist id="azure-regions">@foreach(var region in AzureRegions){<option value="@region.Name">@region.Label</option>}</datalist>
+                <button class="px-3 py-2 rounded bg-slate-800" aria-label="Sfoglia region del progetto" title="Elenca le region disponibili nella subscription" disabled="@Locked" @onclick="BrowseProjectRegion">Sfoglia region</button>
+            </div>
+            <p role="status" class="text-xs text-amber-300 mt-3">@status</p>
+            <div class="flex justify-end mt-4"><button class="px-3 py-2 rounded bg-slate-800" @onclick="CloseDialog">Chiudi</button></div>
+        </section>
+    </div>
+}
+@if(browseParameter is not null){
+    <div class="fixed inset-0 bg-black/70 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-label="Browser risorse">
+        <section class="bg-slate-900 rounded-xl border border-slate-700 w-full max-w-4xl max-h-full flex flex-col p-6">
+            <div class="flex justify-between mb-4"><h2 class="text-lg">@(IsExplorer ? "Esplora risorse · nessun parametro selezionato" : "Seleziona · " + browseParameter.Label)</h2><button @onclick="CloseBrowse">Chiudi</button></div>
+            <input aria-label="Cerca risorse" placeholder="Cerca per nome, ID o dettagli…" @bind="search" @bind:event="oninput"/>
+            @if(CanWidenBrowse){<div class="flex items-center gap-3 mt-3 text-xs text-slate-400"><span>@(browseAllGroups ? "Tutti i resource group della subscription" : "Solo resource group: " + Value("resourceGroup"))</span><button class="px-2 py-1 rounded bg-slate-800" disabled="@Locked" @onclick="ToggleBrowseAllGroups">@(browseAllGroups ? "Limita al resource group" : "Cerca in tutti i resource group")</button></div>}
+            <div class="overflow-y-auto mt-4">
+                @foreach(var choice in FilteredChoices){
+                    <article class="p-3 border-b border-slate-800">
+                        @if(!IsExplorer){<button class="block w-full text-left hover:bg-slate-800" @onclick="() => Pick(choice)"><strong class="text-sky-300">@choice.Label</strong><p class="text-xs break-all">@choice.Value</p><p class="text-xs text-slate-400">@choice.Details</p></button>}
+                        else {<strong class="text-sky-300">@choice.Label</strong><p class="text-xs break-all">@choice.Value</p><p class="text-xs text-slate-400">@choice.Details</p>}
+                    </article>
+                }
+                @if(!FilteredChoices.Any()){<p>@(choices.Count == 0 ? "Nessuna risorsa disponibile. Puoi inserire il valore manualmente nel parametro." : "Nessun risultato per la ricerca.")</p>}
+            </div>
+        </section>
+    </div>
+}
+@if(pendingNavigation is not null){
+    <div class="fixed inset-0 bg-black/75 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-label="Modifiche non salvate">
+        <section class="p-6 rounded-xl bg-slate-900 border border-amber-700 max-w-lg">
+            <h2 class="text-xl text-amber-300">Modifiche non salvate</h2><p class="mt-3">Destinazione: @navigationDestination</p>
+            <p class="text-sm mt-2">Salva i parametri non segreti oppure scarta le modifiche. I segreti non vengono mai salvati.</p>
+            <div class="flex flex-wrap gap-3 mt-5"><button class="bg-sky-700 p-3 rounded" @onclick="SaveAndContinue">Salva e continua</button><button class="bg-slate-700 p-3 rounded" @onclick="DiscardAndContinue">Scarta e continua</button><button @onclick="CancelNavigation">Annulla cambio</button></div>
+        </section>
+    </div>
+}
+@if(confirmation is not null){
+    <div class="fixed inset-0 bg-black/75 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-label="Conferma operazioni distruttive">
+        <section class="p-8 rounded-xl bg-slate-900 border border-red-800 max-w-lg">
+            <h2 class="text-xl text-red-400 mb-4">Conferma operazioni distruttive</h2>
+            <p>Progetto: @confirmation.Project.Name</p><p>Procedura: @confirmation.Procedure.Name</p>
+            <p class="text-sm mt-2">Tenant: @confirmation.Values.GetValueOrDefault("tenantId", "—") · Subscription: @confirmation.Values.GetValueOrDefault("subscriptionId", "—")</p>
+            <p class="text-sm">Resource group: @confirmation.Values.GetValueOrDefault("resourceGroup", "—")</p>
+            <p class="mt-3">Step: @string.Join(" → ", confirmation.Steps.Select(s => s.Name))</p>
+            <p class="text-sm mt-3">Queste operazioni possono eliminare risorse Azure. Il contesto è bloccato fino alla conferma o all'annullamento.</p>
+            <div class="flex gap-4 mt-6"><button class="bg-red-700 p-3 rounded" @onclick="ConfirmRun">Confermo l'esecuzione</button><button @onclick="CancelConfirmation">Indietro</button></div>
+        </section>
+    </div>
+}
+@if(showLog){
+    <div class="fixed inset-0 z-40 bg-black/75 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-label="Output">
+        <section class="bg-slate-900 rounded-xl border border-slate-700 w-full max-w-4xl max-h-full flex flex-col p-6">
+            <div class="flex justify-between items-center mb-3"><h2 class="text-lg text-slate-100">Output@(busy ? " · in esecuzione…" : "")</h2><span class="text-xs text-slate-400">autenticazione device-code e risultati</span></div>
+            <div class="flex flex-col-reverse overflow-auto h-[60vh] rounded bg-black/40 border border-slate-800"><pre class="p-3 text-xs font-mono whitespace-pre-wrap">@string.Join("\n", logs)</pre></div>
+            <p role="status" class="text-xs text-amber-300 mt-3">@status</p>
+            <div class="flex gap-3 mt-4"><button class="px-3 py-2 rounded bg-red-900" disabled="@(!busy)" @onclick="() => cancellation?.Cancel()">Annulla esecuzione</button><button class="px-3 py-2 rounded bg-slate-800" disabled="@busy" @onclick="() => logs.Clear()">Pulisci</button><button class="ml-auto px-3 py-2 rounded bg-sky-700" disabled="@busy" @onclick="CloseLog">Chiudi</button></div>
+        </section>
+    </div>
+}

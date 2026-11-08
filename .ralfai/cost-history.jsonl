@@ -1,0 +1,7 @@
+{"Timestamp":"2026-11-04T20:04:40.2460919+00:00","Provider":"foundry","ModelId":"gpt-6.1-sol","InputTokens":489724,"OutputTokens":19583,"TotalTokens":509307,"EstimatedCostUsd":null,"DurationSeconds":484.6070368}
+{"Timestamp":"2026-11-04T20:10:37.0304009+00:00","Provider":"foundry","ModelId":"gpt-6.1-sol","InputTokens":944479,"OutputTokens":10762,"TotalTokens":955241,"EstimatedCostUsd":null,"DurationSeconds":889.8381242}
+{"Timestamp":"2026-11-04T20:18:15.4057908+00:00","Provider":"foundry","ModelId":"gpt-6.1-sol","InputTokens":450098,"OutputTokens":12690,"TotalTokens":462788,"EstimatedCostUsd":null,"DurationSeconds":364.7687439}
+{"Timestamp":"2026-11-04T20:19:28.9506537+00:00","Provider":"foundry","ModelId":"gpt-6.1-sol","InputTokens":1208852,"OutputTokens":16390,"TotalTokens":1225242,"EstimatedCostUsd":null,"DurationSeconds":438.2396972}
+{"Timestamp":"2026-11-04T20:24:24.9506207+00:00","Provider":"foundry","ModelId":"gpt-6.1-sol","InputTokens":1374604,"OutputTokens":7841,"TotalTokens":1382445,"EstimatedCostUsd":null,"DurationSeconds":779.1223927}
+{"Timestamp":"2026-11-04T20:29:06.9527561+00:00","Provider":"foundry","ModelId":"gpt-6.1-sol","InputTokens":498593,"OutputTokens":7116,"TotalTokens":505709,"EstimatedCostUsd":null,"DurationSeconds":220.0817857}
+{"Timestamp":"2026-11-04T22:27:53.7634174+00:00","Provider":"foundry","ModelId":"gpt-6.1-sol","InputTokens":206279,"OutputTokens":2093,"TotalTokens":208372,"EstimatedCostUsd":null,"DurationSeconds":158.4397408}

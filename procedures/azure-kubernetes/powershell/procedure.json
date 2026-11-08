@@ -1,0 +1,228 @@
+{
+  "id": "azure-kubernetes",
+  "name": "Azure Kubernetes",
+  "description": "Cluster Kubernetes locale (WSL + k3s) collegato ad Azure Arc.",
+  "technology": "powershell",
+  "order": 70,
+  "preamble": [],
+  "operations": [
+    {
+      "id": "host",
+      "name": "Prepara host Kubernetes",
+      "description": "Distribuzione WSL, cluster k3s e Azure CLI sul computer locale.",
+      "actions": [
+        "01",
+        "02",
+        "03"
+      ]
+    },
+    {
+      "id": "arc",
+      "name": "Collega il cluster ad Azure Arc",
+      "description": "Login, resource provider, resource group (esistente o nuovo) e connessione del cluster ad Azure Arc.",
+      "actions": [
+        "04",
+        "05",
+        "06",
+        "07"
+      ]
+    }
+  ],
+  "documentation": "../README.md",
+  "parameters": [
+    {
+      "id": "wslDistro",
+      "label": "Distribuzione WSL",
+      "description": "Distribuzione Linux della VM Windows che ospitera k3s; esempio: Ubuntu-24.04.",
+      "environmentVariable": "SHIPYARD_WSL_DISTRO"
+    },
+    {
+      "id": "tenantId",
+      "label": "Tenant Azure",
+      "description": "Directory Microsoft Entra usata dall'ambiente AIO.",
+      "environmentVariable": "SHIPYARD_TENANT_ID",
+      "browse": "azureTenant"
+    },
+    {
+      "id": "subscriptionId",
+      "label": "Subscription Azure",
+      "description": "Subscription in cui creare Arc e le risorse cloud AIO.",
+      "environmentVariable": "SHIPYARD_SUBSCRIPTION_ID",
+      "browse": "azureSubscription"
+    },
+    {
+      "id": "region",
+      "label": "Regione Azure",
+      "description": "Default: region del progetto, sovrascrivibile per questa operazione. Regione comune per le risorse AIO; verificare supporto e prossimita al sito edge.",
+      "environmentVariable": "SHIPYARD_REGION",
+      "browse": "azureLocation"
+    },
+    {
+      "id": "projectName",
+      "label": "Nome progetto",
+      "description": "Base della regola <project>-<ruolo>-<regione> e valore del tag project.",
+      "environmentVariable": "SHIPYARD_PROJECT_NAME"
+    },
+    {
+      "id": "environment",
+      "label": "Ambiente",
+      "description": "Dev, test, stage, prod, custom oppure none (nessun ambiente: nessun token nel nome e nessun tag environment).",
+      "environmentVariable": "SHIPYARD_ENVIRONMENT",
+      "choices": [
+        "dev",
+        "test",
+        "stage",
+        "prod",
+        "custom",
+        "none"
+      ],
+      "default": "dev"
+    },
+    {
+      "id": "environmentKey",
+      "label": "Chiave ambiente personalizzata",
+      "description": "Valore del tag environment quando e stato scelto custom.",
+      "environmentVariable": "SHIPYARD_ENVIRONMENT_KEY",
+      "when": {
+        "parameter": "environment",
+        "value": "custom"
+      }
+    },
+    {
+      "id": "resourceGroup",
+      "label": "Resource group AIO (esistente o nuovo)",
+      "description": "Contenitore delle risorse Arc e AIO. Selezionare un resource group esistente con Sfoglia oppure digitare un nome nuovo: viene creato se non esiste (richiede una region).",
+      "environmentVariable": "SHIPYARD_AIO_RESOURCE_GROUP",
+      "browse": "azureResourceGroup"
+    },
+    {
+      "id": "clusterName",
+      "label": "Nome cluster Arc",
+      "description": "Nome con cui il cluster k3s verra proiettato in Azure Arc.",
+      "environmentVariable": "SHIPYARD_AIO_CLUSTER_NAME"
+    }
+  ],
+  "steps": [
+    {
+      "id": "01",
+      "name": "Distribuzione WSL",
+      "description": "Prepara sulla VM Windows l'ambiente Linux che ospitera' k3s e AIO.",
+      "expectedResult": "La distribuzione WSL compare tra quelle installate ed e' avviabile.",
+      "tips": [
+        "Al primo avvio Windows puo' chiedere la creazione dell'utente Linux.",
+        "Questo e' lo step host-specifico che verra' sostituito nella futura versione Linux."
+      ],
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro"
+      ],
+      "arguments": [
+        "-StepId",
+        "01"
+      ]
+    },
+    {
+      "id": "02",
+      "name": "k3s",
+      "description": "Installa una distribuzione Kubernetes leggera nel nodo target.",
+      "expectedResult": "Il servizio k3s e' attivo e il kubeconfig e' leggibile dall'utente.",
+      "tips": [
+        "k3s e' il runtime edge su cui verranno distribuiti i componenti AIO."
+      ],
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro"
+      ],
+      "arguments": [
+        "-StepId",
+        "02"
+      ]
+    },
+    {
+      "id": "03",
+      "name": "Azure CLI",
+      "description": "Installa nella stessa distribuzione Linux gli strumenti di amministrazione Azure.",
+      "expectedResult": "Il comando az risponde in WSL e puo' installare estensioni senza prompt.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro"
+      ],
+      "arguments": [
+        "-StepId",
+        "03"
+      ]
+    },
+    {
+      "id": "04",
+      "name": "Login Azure",
+      "description": "Autentica il nodo con device code e seleziona la subscription di lavoro.",
+      "expectedResult": "az account show in WSL punta alla subscription richiesta.",
+      "tips": [
+        "La separazione tenant/subscription evita di creare risorse nell'ambiente sbagliato."
+      ],
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro",
+        "tenantId",
+        "subscriptionId"
+      ],
+      "arguments": [
+        "-StepId",
+        "04"
+      ]
+    },
+    {
+      "id": "05",
+      "name": "Resource provider",
+      "description": "Abilita nella subscription i namespace ARM richiesti da Arc, AIO e Device Registry.",
+      "expectedResult": "Tutti i provider richiesti risultano Registered.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro"
+      ],
+      "arguments": [
+        "-StepId",
+        "05"
+      ]
+    },
+    {
+      "id": "06",
+      "name": "Resource group",
+      "description": "Crea il contenitore logico delle risorse cloud AIO.",
+      "expectedResult": "Il resource group esiste nella regione scelta ed espone il tag del progetto.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro",
+        "resourceGroup",
+        "region",
+        "projectName",
+        "environment",
+        "environmentKey"
+      ],
+      "arguments": [
+        "-StepId",
+        "06"
+      ]
+    },
+    {
+      "id": "07",
+      "name": "Cluster Arc",
+      "description": "Proietta il cluster k3s in Azure Arc e abilita OIDC/workload identity.",
+      "expectedResult": "Il cluster connectedKubernetes e' online in Azure con OIDC e workload identity abilitati.",
+      "tips": [
+        "Arc e' il ponte di gestione fra il cluster edge e Azure Resource Manager."
+      ],
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro",
+        "clusterName",
+        "resourceGroup",
+        "region"
+      ],
+      "arguments": [
+        "-StepId",
+        "07"
+      ]
+    }
+  ]
+}

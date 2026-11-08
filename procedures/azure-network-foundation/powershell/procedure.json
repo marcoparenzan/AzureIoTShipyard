@@ -1,0 +1,467 @@
+{
+  "id": "azure-network-foundation",
+  "name": "Azure Network",
+  "description": "VNet, subnet, VPN site-to-site e Azure Bastion del progetto. La VM Windows privata è nella procedura Azure VM.",
+  "technology": "powershell",
+  "order": 50,
+  "preamble": [
+    "01"
+  ],
+  "operations": [
+    {
+      "id": "plan",
+      "name": "Piano e naming",
+      "description": "Calcola nomi e CIDR e verifica il piano, senza creare risorse.",
+      "actions": [
+        "02"
+      ],
+      "destructive": false
+    },
+    {
+      "id": "vnet",
+      "name": "Crea VNet e subnet",
+      "description": "Piano, VNet e subnet.",
+      "actions": [
+        "02",
+        "03"
+      ],
+      "destructive": false
+    },
+    {
+      "id": "vpn",
+      "name": "Crea VPN site-to-site",
+      "description": "VNet, VPN Gateway e connessione site-to-site.",
+      "actions": [
+        "02",
+        "03",
+        "04",
+        "05"
+      ],
+      "destructive": false
+    },
+    {
+      "id": "bastion",
+      "name": "Crea Azure Bastion",
+      "description": "VNet e Azure Bastion.",
+      "actions": [
+        "02",
+        "03",
+        "08"
+      ],
+      "destructive": false
+    },
+    {
+      "id": "verify",
+      "name": "Verifica",
+      "description": "Controlla le risorse di rete create.",
+      "actions": [
+        "09"
+      ],
+      "destructive": false
+    }
+  ],
+  "documentation": "../README.md",
+  "parameters": [
+    {
+      "id": "tenantId",
+      "label": "Tenant Azure",
+      "description": "Directory Microsoft Entra da usare.",
+      "environmentVariable": "SHIPYARD_TENANT_ID",
+      "browse": "azureTenant"
+    },
+    {
+      "id": "subscriptionId",
+      "label": "Subscription Azure",
+      "description": "Subscription di destinazione.",
+      "environmentVariable": "SHIPYARD_SUBSCRIPTION_ID",
+      "browse": "azureSubscription"
+    },
+    {
+      "id": "projectName",
+      "label": "Project name",
+      "description": "Prefisso comune: i nomi saranno <project>-<ruolo>-<regione>.",
+      "environmentVariable": "SHIPYARD_PROJECT_NAME",
+      "default": "thethingshub"
+    },
+    {
+      "id": "environment",
+      "label": "Ambiente",
+      "description": "Profilo di configurazione e tag; none = nessun ambiente (nessun token nel nome e nessun tag environment, servono i CIDR espliciti).",
+      "environmentVariable": "SHIPYARD_ENVIRONMENT",
+      "choices": [
+        "dev",
+        "test",
+        "stage",
+        "prod",
+        "custom",
+        "none"
+      ],
+      "default": "dev"
+    },
+    {
+      "id": "environmentKey",
+      "label": "Chiave ambiente personalizzata",
+      "description": "Valore del tag environment quando e stato scelto custom.",
+      "environmentVariable": "SHIPYARD_ENVIRONMENT_KEY",
+      "when": {
+        "parameter": "environment",
+        "value": "custom"
+      }
+    },
+    {
+      "id": "region",
+      "label": "Regione Azure",
+      "description": "Default: region del progetto, sovrascrivibile per questa operazione. Regione usata per deployment e suffisso di tutti i nomi.",
+      "environmentVariable": "SHIPYARD_REGION",
+      "browse": "azureLocation"
+    },
+    {
+      "id": "vnetPrefix",
+      "label": "CIDR VNet (opzionale)",
+      "description": "Vuoto usa il piano recuperato per dev/test/prod; obbligatorio per stage/custom.",
+      "environmentVariable": "SHIPYARD_VNET_PREFIX",
+      "required": false
+    },
+    {
+      "id": "servicesPrefix",
+      "label": "CIDR subnet services (opzionale)",
+      "description": "Subnet della VM; vuoto usa il profilo ambiente.",
+      "environmentVariable": "SHIPYARD_SERVICES_PREFIX",
+      "required": false
+    },
+    {
+      "id": "gatewayPrefix",
+      "label": "CIDR GatewaySubnet (opzionale)",
+      "description": "Consigliato /27 o maggiore; vuoto usa il profilo ambiente.",
+      "environmentVariable": "SHIPYARD_GATEWAY_PREFIX",
+      "required": false
+    },
+    {
+      "id": "bastionPrefix",
+      "label": "CIDR AzureBastionSubnet (opzionale)",
+      "description": "Deve essere /26 o maggiore; vuoto usa il profilo ambiente corretto.",
+      "environmentVariable": "SHIPYARD_BASTION_PREFIX",
+      "required": false
+    },
+    {
+      "id": "vpnGatewaySku",
+      "label": "SKU VPN Gateway",
+      "description": "Per nuovi deployment usare una SKU AZ; VpnGw1AZ e il default didattico.",
+      "environmentVariable": "SHIPYARD_VPN_SKU",
+      "choices": [
+        "VpnGw1AZ",
+        "VpnGw2AZ",
+        "VpnGw3AZ"
+      ],
+      "default": "VpnGw1AZ"
+    },
+    {
+      "id": "remoteGatewayIp",
+      "label": "IP pubblico gateway remoto",
+      "description": "IPv4 pubblico del firewall/router on-premises.",
+      "environmentVariable": "SHIPYARD_REMOTE_GATEWAY_IP"
+    },
+    {
+      "id": "remotePrefixes",
+      "label": "Reti remote",
+      "description": "CIDR on-premises separati da virgola, per esempio 192.168.10.0/24.",
+      "environmentVariable": "SHIPYARD_REMOTE_PREFIXES"
+    },
+    {
+      "id": "vpnSharedKey",
+      "label": "Pre-shared key VPN",
+      "description": "Segreto usato dai due gateway; non viene salvato in settings.json.",
+      "environmentVariable": "SHIPYARD_VPN_SHARED_KEY",
+      "secret": true
+    },
+    {
+      "id": "networkResourceGroup",
+      "label": "Resource group di rete (esistente o nuovo)",
+      "description": "Vuoto = nome composto <progetto><ambiente><region>. Selezionare un resource group esistente con Sfoglia oppure digitarne uno nuovo: viene creato se non esiste.",
+      "environmentVariable": "SHIPYARD_NETWORK_RESOURCE_GROUP",
+      "browse": "azureResourceGroup",
+      "required": false
+    },
+    {
+      "id": "computeResourceGroup",
+      "label": "Resource group delle VM (esistente o nuovo)",
+      "description": "Vuoto = nome composto <progetto><ambiente><region>. Selezionare un resource group esistente con Sfoglia oppure digitarne uno nuovo: viene creato se non esiste.",
+      "environmentVariable": "SHIPYARD_COMPUTE_RESOURCE_GROUP",
+      "browse": "azureResourceGroup",
+      "required": false
+    },
+    {
+      "id": "bastionSku",
+      "label": "SKU Azure Bastion",
+      "description": "Basic crea un host dedicato con subnet e IP pubblico Standard.",
+      "environmentVariable": "SHIPYARD_BASTION_SKU",
+      "choices": [
+        "Basic",
+        "Standard"
+      ],
+      "default": "Basic"
+    },
+    {
+      "id": "vnetName",
+      "label": "Nome VNet",
+      "description": "Vuoto = nome composto <progetto>-vnet[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_VNET_NAME",
+      "required": false
+    },
+    {
+      "id": "vpnPublicIpName",
+      "label": "Nome IP pubblico VPN",
+      "description": "Vuoto = nome composto <progetto>-vpn-pip[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_VPN_PUBLIC_IP_NAME",
+      "required": false
+    },
+    {
+      "id": "vpnGatewayName",
+      "label": "Nome VPN Gateway",
+      "description": "Vuoto = nome composto <progetto>-vpn-gateway[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_VPN_GATEWAY_NAME",
+      "required": false
+    },
+    {
+      "id": "localGatewayName",
+      "label": "Nome Local Gateway",
+      "description": "Vuoto = nome composto <progetto>-local-gateway[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_LOCAL_GATEWAY_NAME",
+      "required": false
+    },
+    {
+      "id": "vpnConnectionName",
+      "label": "Nome connessione VPN",
+      "description": "Vuoto = nome composto <progetto>-vpn-connection[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_VPN_CONNECTION_NAME",
+      "required": false
+    },
+    {
+      "id": "bastionName",
+      "label": "Nome Azure Bastion",
+      "description": "Vuoto = nome composto <progetto>-bastion[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_BASTION_NAME",
+      "required": false
+    },
+    {
+      "id": "bastionPublicIpName",
+      "label": "Nome IP pubblico Bastion",
+      "description": "Vuoto = nome composto <progetto>-bastion-pip[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_BASTION_PUBLIC_IP_NAME",
+      "required": false
+    }
+  ],
+  "steps": [
+    {
+      "id": "01",
+      "name": "Accesso e provider",
+      "description": "Seleziona il contesto Azure e registra Network e Compute.",
+      "expectedResult": "Microsoft.Network e Microsoft.Compute risultano Registered.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "tenantId",
+        "subscriptionId"
+      ],
+      "arguments": [
+        "-StepId",
+        "01"
+      ]
+    },
+    {
+      "id": "02",
+      "name": "Piano e naming",
+      "description": "Calcola nomi e CIDR, quindi verifica containment, dimensioni e sovrapposizioni.",
+      "expectedResult": "Il piano e valido prima di creare risorse.",
+      "tips": [
+        "Naming: <project>-<ruolo>-<regione>.",
+        "L'ambiente e un tag; includerlo nel project name solo se si desidera distinguerlo anche nei nomi."
+      ],
+      "script": "procedure.ps1",
+      "parameters": [
+        "projectName",
+        "environment",
+        "environmentKey",
+        "region",
+        "networkResourceGroup",
+        "computeResourceGroup",
+        "vnetPrefix",
+        "servicesPrefix",
+        "gatewayPrefix",
+        "bastionPrefix",
+        "vnetName",
+        "vpnPublicIpName",
+        "vpnGatewayName",
+        "localGatewayName",
+        "vpnConnectionName",
+        "bastionName",
+        "bastionPublicIpName"
+      ],
+      "arguments": [
+        "-StepId",
+        "02"
+      ]
+    },
+    {
+      "id": "03",
+      "name": "VNet e subnet",
+      "description": "Crea resource group di rete, VNet, services, GatewaySubnet e AzureBastionSubnet.",
+      "expectedResult": "La fondazione di rete e disponibile senza subnet sovrapposte.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "projectName",
+        "environment",
+        "environmentKey",
+        "region",
+        "networkResourceGroup",
+        "computeResourceGroup",
+        "vnetPrefix",
+        "servicesPrefix",
+        "gatewayPrefix",
+        "bastionPrefix",
+        "vnetName",
+        "vpnPublicIpName",
+        "vpnGatewayName",
+        "localGatewayName",
+        "vpnConnectionName",
+        "bastionName",
+        "bastionPublicIpName"
+      ],
+      "arguments": [
+        "-StepId",
+        "03"
+      ],
+      "dependsOn": [
+        "01",
+        "02"
+      ]
+    },
+    {
+      "id": "04",
+      "name": "VPN Gateway",
+      "description": "Crea IP pubblico Standard statico e VPN Gateway RouteBased con SKU AZ.",
+      "expectedResult": "Il gateway Azure dispone di un IP pubblico.",
+      "tips": [
+        "La creazione puo richiedere 30-45 minuti."
+      ],
+      "script": "procedure.ps1",
+      "parameters": [
+        "projectName",
+        "environment",
+        "environmentKey",
+        "region",
+        "networkResourceGroup",
+        "computeResourceGroup",
+        "vpnGatewaySku",
+        "vnetName",
+        "vpnPublicIpName",
+        "vpnGatewayName",
+        "localGatewayName",
+        "vpnConnectionName",
+        "bastionName",
+        "bastionPublicIpName"
+      ],
+      "arguments": [
+        "-StepId",
+        "04"
+      ],
+      "dependsOn": [
+        "03"
+      ]
+    },
+    {
+      "id": "05",
+      "name": "VPN site-to-site",
+      "description": "Descrive il gateway remoto e crea la connessione IPsec con pre-shared key.",
+      "expectedResult": "La connessione S2S e configurata; Connected richiede la configurazione del peer remoto.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "projectName",
+        "environment",
+        "environmentKey",
+        "region",
+        "networkResourceGroup",
+        "computeResourceGroup",
+        "remoteGatewayIp",
+        "remotePrefixes",
+        "vpnSharedKey",
+        "vnetName",
+        "vpnPublicIpName",
+        "vpnGatewayName",
+        "localGatewayName",
+        "vpnConnectionName",
+        "bastionName",
+        "bastionPublicIpName"
+      ],
+      "arguments": [
+        "-StepId",
+        "05"
+      ],
+      "dependsOn": [
+        "04"
+      ]
+    },
+    {
+      "id": "08",
+      "name": "Azure Bastion",
+      "description": "Crea IP pubblico Standard e host Bastion nella subnet dedicata.",
+      "expectedResult": "La VM e amministrabile dal portale senza esporre RDP su Internet.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "projectName",
+        "environment",
+        "environmentKey",
+        "region",
+        "networkResourceGroup",
+        "computeResourceGroup",
+        "bastionSku",
+        "vnetName",
+        "vpnPublicIpName",
+        "vpnGatewayName",
+        "localGatewayName",
+        "vpnConnectionName",
+        "bastionName",
+        "bastionPublicIpName"
+      ],
+      "arguments": [
+        "-StepId",
+        "08"
+      ],
+      "dependsOn": [
+        "03"
+      ]
+    },
+    {
+      "id": "09",
+      "name": "Verifica",
+      "description": "Mostra VNet, gateway, connessione, VM e Bastion creati.",
+      "expectedResult": "Le risorse e i relativi stati sono leggibili dalla CLI.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "projectName",
+        "environment",
+        "environmentKey",
+        "region",
+        "networkResourceGroup",
+        "computeResourceGroup",
+        "vnetPrefix",
+        "servicesPrefix",
+        "gatewayPrefix",
+        "bastionPrefix",
+        "vnetName",
+        "vpnPublicIpName",
+        "vpnGatewayName",
+        "localGatewayName",
+        "vpnConnectionName",
+        "bastionName",
+        "bastionPublicIpName"
+      ],
+      "arguments": [
+        "-StepId",
+        "09"
+      ],
+      "dependsOn": [
+        "01"
+      ]
+    }
+  ]
+}

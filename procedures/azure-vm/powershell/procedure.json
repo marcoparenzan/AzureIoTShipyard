@@ -1,0 +1,331 @@
+{
+  "id": "azure-vm",
+  "name": "Azure VM",
+  "description": "VM Windows privata nella subnet services della VNet del progetto.",
+  "technology": "powershell",
+  "order": 60,
+  "preamble": [],
+  "operations": [
+    {
+      "id": "create",
+      "name": "Crea VM Windows privata",
+      "description": "NIC privata nella subnet services della VNet esistente e VM Windows. Richiede la VNet creata con la procedura Network.",
+      "actions": [
+        "06",
+        "07"
+      ]
+    },
+    {
+      "id": "verify",
+      "name": "Verifica",
+      "description": "Controlla le risorse di rete e di calcolo.",
+      "actions": [
+        "09"
+      ]
+    }
+  ],
+  "documentation": "../README.md",
+  "parameters": [
+    {
+      "id": "tenantId",
+      "label": "Tenant Azure",
+      "description": "Directory Microsoft Entra da usare.",
+      "environmentVariable": "SHIPYARD_TENANT_ID",
+      "browse": "azureTenant"
+    },
+    {
+      "id": "subscriptionId",
+      "label": "Subscription Azure",
+      "description": "Subscription di destinazione.",
+      "environmentVariable": "SHIPYARD_SUBSCRIPTION_ID",
+      "browse": "azureSubscription"
+    },
+    {
+      "id": "projectName",
+      "label": "Project name",
+      "description": "Prefisso comune: i nomi saranno <project>-<ruolo>-<regione>.",
+      "environmentVariable": "SHIPYARD_PROJECT_NAME",
+      "default": "thethingshub"
+    },
+    {
+      "id": "environment",
+      "label": "Ambiente",
+      "description": "Profilo di configurazione e tag; none = nessun ambiente (nessun token nel nome e nessun tag environment, servono i CIDR espliciti).",
+      "environmentVariable": "SHIPYARD_ENVIRONMENT",
+      "choices": [
+        "dev",
+        "test",
+        "stage",
+        "prod",
+        "custom",
+        "none"
+      ],
+      "default": "dev"
+    },
+    {
+      "id": "environmentKey",
+      "label": "Chiave ambiente personalizzata",
+      "description": "Valore del tag environment quando e stato scelto custom.",
+      "environmentVariable": "SHIPYARD_ENVIRONMENT_KEY",
+      "when": {
+        "parameter": "environment",
+        "value": "custom"
+      }
+    },
+    {
+      "id": "region",
+      "label": "Regione Azure",
+      "description": "Default: region del progetto, sovrascrivibile per questa operazione. Regione usata per deployment e suffisso di tutti i nomi.",
+      "environmentVariable": "SHIPYARD_REGION",
+      "browse": "azureLocation"
+    },
+    {
+      "id": "networkResourceGroup",
+      "label": "Resource group di rete (esistente o nuovo)",
+      "description": "Vuoto = nome composto <progetto><ambiente><region>. Selezionare un resource group esistente con Sfoglia oppure digitarne uno nuovo: viene creato se non esiste.",
+      "environmentVariable": "SHIPYARD_NETWORK_RESOURCE_GROUP",
+      "browse": "azureResourceGroup",
+      "required": false
+    },
+    {
+      "id": "computeResourceGroup",
+      "label": "Resource group delle VM (esistente o nuovo)",
+      "description": "Vuoto = nome composto <progetto><ambiente><region>. Selezionare un resource group esistente con Sfoglia oppure digitarne uno nuovo: viene creato se non esiste.",
+      "environmentVariable": "SHIPYARD_COMPUTE_RESOURCE_GROUP",
+      "browse": "azureResourceGroup",
+      "required": false
+    },
+    {
+      "id": "vnetPrefix",
+      "label": "CIDR VNet (opzionale)",
+      "description": "Vuoto usa il piano recuperato per dev/test/prod; obbligatorio per stage/custom.",
+      "environmentVariable": "SHIPYARD_VNET_PREFIX",
+      "required": false
+    },
+    {
+      "id": "servicesPrefix",
+      "label": "CIDR subnet services (opzionale)",
+      "description": "Subnet della VM; vuoto usa il profilo ambiente.",
+      "environmentVariable": "SHIPYARD_SERVICES_PREFIX",
+      "required": false
+    },
+    {
+      "id": "gatewayPrefix",
+      "label": "CIDR GatewaySubnet (opzionale)",
+      "description": "Consigliato /27 o maggiore; vuoto usa il profilo ambiente.",
+      "environmentVariable": "SHIPYARD_GATEWAY_PREFIX",
+      "required": false
+    },
+    {
+      "id": "bastionPrefix",
+      "label": "CIDR AzureBastionSubnet (opzionale)",
+      "description": "Deve essere /26 o maggiore; vuoto usa il profilo ambiente corretto.",
+      "environmentVariable": "SHIPYARD_BASTION_PREFIX",
+      "required": false
+    },
+    {
+      "id": "vmSize",
+      "label": "Dimensione VM",
+      "description": "SKU della VM Windows.",
+      "environmentVariable": "SHIPYARD_VM_SIZE",
+      "default": "Standard_B2ats_v2"
+    },
+    {
+      "id": "vmImage",
+      "label": "Immagine VM",
+      "description": "URN Azure Marketplace della VM Windows.",
+      "environmentVariable": "SHIPYARD_VM_IMAGE",
+      "default": "MicrosoftWindowsServer:WindowsServer:2025-datacenter-azure-edition:latest"
+    },
+    {
+      "id": "adminUsername",
+      "label": "Amministratore VM",
+      "description": "Account amministrativo locale.",
+      "environmentVariable": "SHIPYARD_VM_ADMIN_USERNAME",
+      "default": "shipyardadmin"
+    },
+    {
+      "id": "adminPassword",
+      "label": "Password amministratore VM",
+      "description": "Usata solo dal processo az e mai salvata nella configurazione Shipyard.",
+      "environmentVariable": "SHIPYARD_VM_ADMIN_PASSWORD",
+      "secret": true
+    },
+    {
+      "id": "vnetName",
+      "label": "Nome VNet",
+      "description": "Vuoto = nome composto <progetto>-vnet[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_VNET_NAME",
+      "required": false
+    },
+    {
+      "id": "vpnPublicIpName",
+      "label": "Nome IP pubblico VPN",
+      "description": "Vuoto = nome composto <progetto>-vpn-pip[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_VPN_PUBLIC_IP_NAME",
+      "required": false
+    },
+    {
+      "id": "vpnGatewayName",
+      "label": "Nome VPN Gateway",
+      "description": "Vuoto = nome composto <progetto>-vpn-gateway[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_VPN_GATEWAY_NAME",
+      "required": false
+    },
+    {
+      "id": "localGatewayName",
+      "label": "Nome Local Gateway",
+      "description": "Vuoto = nome composto <progetto>-local-gateway[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_LOCAL_GATEWAY_NAME",
+      "required": false
+    },
+    {
+      "id": "vpnConnectionName",
+      "label": "Nome connessione VPN",
+      "description": "Vuoto = nome composto <progetto>-vpn-connection[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_VPN_CONNECTION_NAME",
+      "required": false
+    },
+    {
+      "id": "bastionName",
+      "label": "Nome Azure Bastion",
+      "description": "Vuoto = nome composto <progetto>-bastion[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_BASTION_NAME",
+      "required": false
+    },
+    {
+      "id": "bastionPublicIpName",
+      "label": "Nome IP pubblico Bastion",
+      "description": "Vuoto = nome composto <progetto>-bastion-pip[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_BASTION_PUBLIC_IP_NAME",
+      "required": false
+    },
+    {
+      "id": "nicName",
+      "label": "Nome NIC della VM",
+      "description": "Vuoto = nome composto <progetto>-vm-nic[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_VM_NIC_NAME",
+      "required": false
+    },
+    {
+      "id": "vmName",
+      "label": "Nome VM Windows",
+      "description": "Vuoto = nome composto <progetto>-vm[-<region>]. Il nome proposto si puo'' modificare.",
+      "environmentVariable": "SHIPYARD_VM_NAME",
+      "required": false
+    }
+  ],
+  "steps": [
+    {
+      "id": "01",
+      "name": "Accesso e provider",
+      "description": "Seleziona il contesto Azure e registra Network e Compute.",
+      "expectedResult": "Microsoft.Network e Microsoft.Compute risultano Registered.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "tenantId",
+        "subscriptionId"
+      ],
+      "arguments": [
+        "-StepId",
+        "01"
+      ]
+    },
+    {
+      "id": "06",
+      "name": "NIC privata",
+      "description": "Crea la NIC della VM nella subnet services senza IP pubblico.",
+      "expectedResult": "La NIC e collegata alla subnet prevista.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "projectName",
+        "environment",
+        "environmentKey",
+        "region",
+        "networkResourceGroup",
+        "computeResourceGroup",
+        "vnetPrefix",
+        "servicesPrefix",
+        "gatewayPrefix",
+        "bastionPrefix",
+        "nicName",
+        "vnetName"
+      ],
+      "arguments": [
+        "-StepId",
+        "06"
+      ],
+      "dependsOn": [
+        "01"
+      ]
+    },
+    {
+      "id": "07",
+      "name": "VM Windows",
+      "description": "Crea una VM Windows raggiungibile tramite VPN o Bastion.",
+      "expectedResult": "La VM e provisioned senza IP pubblico.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "projectName",
+        "environment",
+        "environmentKey",
+        "region",
+        "networkResourceGroup",
+        "computeResourceGroup",
+        "vmSize",
+        "vmImage",
+        "adminUsername",
+        "adminPassword",
+        "vnetPrefix",
+        "servicesPrefix",
+        "gatewayPrefix",
+        "bastionPrefix",
+        "nicName",
+        "vmName",
+        "vnetName"
+      ],
+      "arguments": [
+        "-StepId",
+        "07"
+      ],
+      "dependsOn": [
+        "06"
+      ]
+    },
+    {
+      "id": "09",
+      "name": "Verifica",
+      "description": "Mostra VNet, gateway, connessione, VM e Bastion creati.",
+      "expectedResult": "Le risorse e i relativi stati sono leggibili dalla CLI.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "projectName",
+        "environment",
+        "environmentKey",
+        "region",
+        "networkResourceGroup",
+        "computeResourceGroup",
+        "vnetPrefix",
+        "servicesPrefix",
+        "gatewayPrefix",
+        "bastionPrefix",
+        "nicName",
+        "vmName",
+        "vnetName",
+        "vpnPublicIpName",
+        "vpnGatewayName",
+        "localGatewayName",
+        "vpnConnectionName",
+        "bastionName",
+        "bastionPublicIpName"
+      ],
+      "arguments": [
+        "-StepId",
+        "09"
+      ],
+      "dependsOn": [
+        "01"
+      ]
+    }
+  ]
+}

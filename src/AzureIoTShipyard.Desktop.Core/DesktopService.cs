@@ -233,7 +233,7 @@ public sealed partial class DesktopService : IDesktopService
     private static readonly HashSet<string> RegisterableKinds = new(StringComparer.OrdinalIgnoreCase)
     {
         "azureResourceGroup", "azureIotHub", "azureDps", "azureManagedIdentity", "azureAioInstance",
-        "azureAdrNamespace", "azureAdrNamespaceId", "azureVirtualNetwork", "azureVirtualMachine", "configurationCertificate"
+        "azureAdrNamespace", "azureAdrNamespaceId", "azureAdrSchemaRegistry", "azureVirtualNetwork", "azureVirtualMachine", "configurationCertificate"
     };
     private IResourceInventory? _inventory;
 

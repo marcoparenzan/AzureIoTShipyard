@@ -17,7 +17,8 @@ public sealed partial class DesktopService
         ["azuremanagedidentity"] = "Microsoft.ManagedIdentity/userAssignedIdentities",
         ["azureaioinstance"] = "Microsoft.IoTOperations/instances",
         ["azureadrnamespace"] = "Microsoft.DeviceRegistry/namespaces",
-        ["azureadrnamespaceid"] = "Microsoft.DeviceRegistry/namespaces"
+        ["azureadrnamespaceid"] = "Microsoft.DeviceRegistry/namespaces",
+        ["azureadrschemaregistry"] = "Microsoft.DeviceRegistry/schemaRegistries"
     };
 
     public async Task<IReadOnlyList<ResourceChoice>> BrowseAsync(string kind, IReadOnlyDictionary<string, string> values, Action<string> log, CancellationToken token)
@@ -181,7 +182,8 @@ public sealed partial class DesktopService
             };
             using var data = JsonDocument.Parse(await RunBrowse(operation, ResourceTypes.GetValueOrDefault(source)));
             var choices = new List<ResourceChoice>();
-            var resourceGroup = source == "azureadrnamespaceid"
+            // ADR resources referenced by another operation (AIO) live in the ADR resource group, possibly in another region.
+            var resourceGroup = source is "azureadrnamespaceid" or "azureadrschemaregistry"
                 ? normalized.GetValueOrDefault("adrResourceGroup") ?? normalized.GetValueOrDefault("resourceGroup")
                 : normalized.GetValueOrDefault("resourceGroup");
             // The form's resourceGroup narrows the list by default; the caller can ask for every resource group (multi-RG projects).

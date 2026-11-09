@@ -19,7 +19,7 @@ Assunzione: «Kubernetes» è il cluster k3s su WSL collegato con Arc. Un AKS sa
 
 Lo step 02 installa k3s, attende che il nodo sia `Ready` e copia il kubeconfig in `~/.kube/config` dell'utente WSL.
 
-L'operazione facoltativa **Strumenti Kubernetes (k9s)** (step 08, richiede lo step 02) installa k9s in WSL (pacchetto `.deb` dell'ultima release GitHub), copia il kubeconfig su Windows in `%USERPROFILE%\.kube\config` (se ne esiste già uno diverso lo salva in `k3s-<distro>.yaml`) e installa `kubectl` e `k9s` per Windows con winget. Il kubeconfig punta a `https://127.0.0.1:6443`, che WSL2 inoltra a Windows.
+L'operazione facoltativa **Strumenti Kubernetes (k9s)** (step 08, richiede lo step 02) installa k9s in WSL (pacchetto `.deb` dell'ultima release GitHub), copia il kubeconfig su Windows in `%USERPROFILE%\.kube\config` (se ne esiste già uno diverso lo salva in `k3s-<distro>.yaml`) e installa `kubectl` e `k9s` per Windows con winget. Il kubeconfig punta a `https://127.0.0.1:6443`, che WSL2 inoltra a Windows: risponde solo se la distribuzione è accesa, per questo gli step 02 e 08 registrano l'attività pianificata `AzureIoTShipyard-WslKeepAlive-<distro>` (al logon e ogni 5 minuti la riaccende se è stata fermata). Da Windows usare `k9s -A`: il namespace `default` è vuoto.
 
 - In WSL: `wsl -d Ubuntu-26.04 -- kubectl get nodes`, `systemctl status k3s`, `k9s`.
 - Da Windows (nuovo terminale): `kubectl get nodes`, `kubectl get pods -A`, `k9s`.

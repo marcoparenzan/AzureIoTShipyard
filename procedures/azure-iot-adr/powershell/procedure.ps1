@@ -174,6 +174,16 @@ function Invoke-Step05 {
     Invoke-Az iot adr ns ca policy show --name $policyName --ca-name $issuingCaName --namespace $namespaceName --resource-group $resourceGroup
 }
 
+function Set-ShipyardAdrResourceTags {
+    # Tag del progetto (project/module/environment/region) aggiunti a una risorsa ADR, anche gia' esistente: la deduzione dai tag
+    # dell'app (es. l'operazione AIO, anche in un'altra regione) trova le risorse solo dal tag project. Incrementale: altri tag restano.
+    param([Parameter(Mandatory)][string]$Id, [Parameter(Mandatory)][string]$Module, [Parameter(Mandatory)][string]$Region)
+    $tags = Get-ShipyardTags (Get-ShipyardValue SHIPYARD_PROJECT_NAME) (Get-ShipyardEnvironmentName) $Region $Module
+    $result = Invoke-AzNative -Arguments (@('resource', 'tag', '--ids', $Id, '--is-incremental', '--output', 'none', '--tags') + $tags) -Quiet
+    if ($result.ExitCode -ne 0) { throw "Impossibile applicare i tag a ${Id}: $($result.Text)" }
+    Write-Host "Tag del progetto applicati: $($tags -join ' ')" -ForegroundColor Green
+}
+
 function Invoke-Step06 {
     # Storage ADLS Gen2 (hierarchical namespace) per lo schema registry, nello stesso resource group del namespace ADR.
     $name = Get-ShipyardValue SHIPYARD_ADR_STORAGE_ACCOUNT
@@ -181,10 +191,11 @@ function Invoke-Step06 {
     $region = Get-ShipyardValue SHIPYARD_REGION
     $existing = Invoke-AzNative -Arguments @('storage', 'account', 'show', '--name', $name, '--resource-group', $resourceGroup, '--query', 'id', '--output', 'tsv') -Quiet
     if ($existing.ExitCode -eq 0) {
-        Write-Host "Storage account $name esiste gia' nel resource group ${resourceGroup}: nessuna azione." -ForegroundColor Green
-        return
+        Write-Host "Storage account $name esiste gia' nel resource group ${resourceGroup}." -ForegroundColor Green
     }
-    Invoke-Az storage account create --name $name --resource-group $resourceGroup --location $region --sku Standard_LRS --kind StorageV2 --hns true
+    else { Invoke-Az storage account create --name $name --resource-group $resourceGroup --location $region --sku Standard_LRS --kind StorageV2 --hns true }
+    $id = (Invoke-AzNative -Arguments @('storage', 'account', 'show', '--name', $name, '--resource-group', $resourceGroup, '--query', 'id', '--output', 'tsv') -Quiet).Text.Trim()
+    Set-ShipyardAdrResourceTags -Id $id -Module 'st' -Region $region
 }
 
 function Invoke-Step07 {
@@ -204,12 +215,17 @@ function Invoke-Step07 {
 
     $existing = Invoke-AzNative -Arguments @('resource', 'show', '-g', $resourceGroup, '-n', $registry, '--resource-type', 'Microsoft.DeviceRegistry/schemaRegistries', '--query', 'id', '--output', 'tsv') -Quiet
     if ($existing.ExitCode -eq 0) {
-        Write-Host "Schema registry $registry esiste gia' nel resource group ${resourceGroup}: nessuna azione." -ForegroundColor Green
+        Write-Host "Schema registry $registry esiste gia' nel resource group ${resourceGroup}: aggiorno solo i tag." -ForegroundColor Green
+        Set-ShipyardAdrResourceTags -Id $existing.Text.Trim() -Module 'sr' -Region (Get-ShipyardValue SHIPYARD_REGION)
+        Write-ShipyardResource -Kind azureAdrSchemaRegistry -Value $registry -Label $registry -ResourceGroup $resourceGroup -Type 'Microsoft.DeviceRegistry/schemaRegistries' -Location (Get-ShipyardValue SHIPYARD_REGION)
         return
     }
     $storageId = (Invoke-AzNative -Arguments @('storage', 'account', 'show', '-g', $resourceGroup, '-n', $storage, '--query', 'id', '--output', 'tsv') -Quiet).Text.Trim()
     if ([string]::IsNullOrWhiteSpace($storageId)) { throw "Storage account $storage non trovato nel resource group ${resourceGroup}: eseguire prima lo step 06." }
     Invoke-Az iot ops schema registry create --subscription $subscriptionId -g $resourceGroup -n $registry --registry-namespace $project --sa-resource-id $storageId --sa-container schemaregistry
+    $registryId = (Invoke-AzNative -Arguments @('resource', 'show', '-g', $resourceGroup, '-n', $registry, '--resource-type', 'Microsoft.DeviceRegistry/schemaRegistries', '--query', 'id', '--output', 'tsv') -Quiet).Text.Trim()
+    Set-ShipyardAdrResourceTags -Id $registryId -Module 'sr' -Region (Get-ShipyardValue SHIPYARD_REGION)
+    Write-ShipyardResource -Kind azureAdrSchemaRegistry -Value $registry -Label $registry -ResourceGroup $resourceGroup -Type 'Microsoft.DeviceRegistry/schemaRegistries' -Location (Get-ShipyardValue SHIPYARD_REGION)
 }
 
 switch ($StepId) {

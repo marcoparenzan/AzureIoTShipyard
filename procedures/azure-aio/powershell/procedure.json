@@ -51,7 +51,7 @@
     {
       "id": "region",
       "label": "Regione Azure",
-      "description": "Default: region del progetto, sovrascrivibile per questa operazione. Regione comune per le risorse AIO; verificare supporto e prossimita al sito edge.",
+      "description": "Default: region del progetto, sovrascrivibile per questa operazione. Regione del cluster Arc e di AIO: deve supportare Azure IoT Operations (es. westeurope, northeurope; non uksouth). Il namespace ADR e lo schema registry possono stare in un'altra regione.",
       "environmentVariable": "SHIPYARD_REGION",
       "browse": "azureLocation"
     },
@@ -128,8 +128,9 @@
     {
       "id": "schemaRegistry",
       "label": "Schema registry",
-      "description": "Registro dei contratti dati industriali, creato dalla procedura Azure IoT ADR nel resource group ADR, accanto al namespace ADR.",
-      "environmentVariable": "SHIPYARD_ADR_SCHEMA_REGISTRY"
+      "description": "Registro dei contratti dati industriali, creato dalla procedura Azure IoT ADR nel resource group ADR, accanto al namespace ADR. Si sceglie tra quelli esistenti del progetto: puo' stare in un'altra regione rispetto ad AIO.",
+      "environmentVariable": "SHIPYARD_ADR_SCHEMA_REGISTRY",
+      "browse": "azureAdrSchemaRegistry"
     },
     {
       "id": "customLocation",
@@ -153,7 +154,7 @@
     {
       "id": "namespaceResourceId",
       "label": "Namespace ADR esistente",
-      "description": "Resource ID completo del namespace ADR collegato all'istanza AIO.",
+      "description": "Resource ID completo del namespace ADR collegato all'istanza AIO. Il namespace e' dello stesso progetto ma puo' stare in un'altra regione (la preview ADR + IoT Hub e AIO non hanno regioni in comune).",
       "environmentVariable": "SHIPYARD_ADR_NAMESPACE_RESOURCE_ID",
       "browse": "azureAdrNamespaceId"
     }
@@ -184,7 +185,10 @@
         "keyVault",
         "aioCode",
         "resourceGroup",
-        "region"
+        "region",
+  "projectName",
+  "environment",
+  "environmentKey"
       ],
       "arguments": [
         "-StepId",
@@ -205,7 +209,10 @@
         "keyVault",
         "aioCode",
         "resourceGroup",
-        "region"
+        "region",
+  "projectName",
+  "environment",
+  "environmentKey"
       ],
       "arguments": [
         "-StepId",
@@ -222,7 +229,10 @@
         "opsIdentity",
         "aioCode",
         "resourceGroup",
-        "region"
+        "region",
+  "projectName",
+  "environment",
+  "environmentKey"
       ],
       "arguments": [
         "-StepId",

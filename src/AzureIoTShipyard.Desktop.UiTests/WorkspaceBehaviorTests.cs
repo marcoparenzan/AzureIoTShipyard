@@ -228,6 +228,25 @@ public sealed class WorkspaceBehaviorTests : TestContext
     }
 
     [Fact]
+    public void DeduceMatchesProjectAndTypeInAnyRegionAndUsesTheRegionOnlyToBreakTies()
+    {
+        // AIO in westeurope uses the project's ADR resources in uksouth: the region is not a filter.
+        const string hubType = "Microsoft.Devices/IotHubs";
+        string Hub(string name) => $"/subscriptions/s/resourceGroups/rg-{name}/providers/{hubType}/{name}";
+        service.BrowseResult = [new("hub-uks", Hub("hub-uks"), $"{hubType} · uksouth · hub · dev · uksouth")];
+        var view = Render();
+        Field(view, "Region").Change("westeurope");
+        Field(view, "Hub").Change("");
+        Button(view, "Deduci dai tag").Click();
+        view.WaitForAssertion(() => Assert.Equal("hub-uks", Value(view, "Hub")));
+        // Two candidates: the one in the form's region wins.
+        service.BrowseResult = [new("hub-uks", Hub("hub-uks"), $"{hubType} · uksouth · hub · dev · uksouth"), new("hub-weu", Hub("hub-weu"), $"{hubType} · westeurope · hub · dev · westeurope")];
+        Field(view, "Hub").Change("");
+        Button(view, "Deduci dai tag").Click();
+        view.WaitForAssertion(() => Assert.Equal("hub-weu", Value(view, "Hub")));
+    }
+
+    [Fact]
     public void DeduceFindsTheResourceGroupOfTheVNetFromItsCodeTag()
     {
         const string groupType = "Microsoft.Resources/resourceGroups";

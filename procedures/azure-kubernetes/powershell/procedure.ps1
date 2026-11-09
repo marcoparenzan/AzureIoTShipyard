@@ -130,16 +130,29 @@ function Export-ShipyardKubeconfigToWindows {
     Write-Host "Kubeconfig per Windows: $target" -ForegroundColor Green
 }
 
+function Set-ShipyardWindowsK9sDefaults {
+    # k9s per Windows apre di default il namespace 'default' (vuoto con k3s) o la vista dei contesti: sembra che il cluster non si veda.
+    # Si fa aprire sui pod di tutti i namespace per il contesto 'default' del kubeconfig di k3s.
+    $file = Join-Path $env:LOCALAPPDATA 'k9s\clusters\default\default\config.yaml'
+    New-Item -ItemType Directory -Force (Split-Path $file) | Out-Null
+    $content = "k9s:`n  cluster: default`n  namespace:`n    active: all`n    lockFavorites: false`n    favorites:`n      - all`n      - default`n  view:`n    active: pods`n  featureGates:`n    nodeShell: false`n  proxy: null`n"
+    [IO.File]::WriteAllText($file, $content, [Text.UTF8Encoding]::new($false))
+    Write-Host "k9s per Windows: apertura sui pod di tutti i namespace ($file)." -ForegroundColor Green
+}
+
 function Register-ShipyardWslKeepAlive {
     # WSL ferma la distribuzione dopo pochi secondi senza processi collegati (instanceIdleTimeout/vmIdleTimeout in .wslconfig non bastano):
     # k3s e gli agenti Arc muoiono e Azure vede il cluster offline (nessun connectivityStatus, 'az iot ops init' fallisce con KeyError).
     # Un wsl.exe sempre collegato la tiene accesa: attivita' pianificata dell'utente, avviata al logon e subito, senza finestra.
+    # Il trigger si ripete ogni 5 minuti (IgnoreNew se gia' in esecuzione): se la distribuzione viene fermata dopo il logon
+    # (wsl --terminate/--shutdown, aggiornamento di WSL) il wsl.exe termina e l'attivita' la riaccende, senza attendere un nuovo logon.
     param([Parameter(Mandatory)][string]$Distro)
     $taskName = "AzureIoTShipyard-WslKeepAlive-$Distro"
     $action = New-ScheduledTaskAction -Execute 'wsl.exe' -Argument "-d $Distro --exec sleep infinity"
     $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+    $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)).Repetition
     $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden -StartWhenAvailable
+    $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden -StartWhenAvailable
     Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Tiene accesa la distribuzione WSL che ospita k3s (Azure IoT Shipyard).' -Force | Out-Null
     if ((Get-ScheduledTask -TaskName $taskName).State -ne 'Running') { Start-ScheduledTask -TaskName $taskName }
     Write-Host "WSL: attivita' pianificata '$taskName' attiva: la distribuzione resta accesa, cosi' k3s e Arc restano online." -ForegroundColor Cyan
@@ -185,6 +198,10 @@ k9s version --short | head -1
 '@
     Export-ShipyardKubeconfigToWindows -Distro $distro
     Install-ShipyardWindowsKubeTools
+    Set-ShipyardWindowsK9sDefaults
+    # Da Windows il cluster si vede solo se la distribuzione e' accesa: si (ri)registra il keep-alive anche qui.
+    Register-ShipyardWslKeepAlive -Distro $distro
+    Write-Host "Da Windows: 'k9s -A' (tutti i namespace; 'default' e' vuoto) oppure 'kubectl get pods -A'." -ForegroundColor Cyan
 }
 
 function Invoke-Step03 {
@@ -206,6 +223,7 @@ function Invoke-Step06 {
     $project = Get-ShipyardValue SHIPYARD_PROJECT_NAME
     $environment = Get-ShipyardEnvironmentName
     $tags = Get-ShipyardTags $project $environment $region '' (Get-ShipyardValue SHIPYARD_AIO_CODE -Optional)
+    Assert-ShipyardAioRegion -Region $region -Distro $distro
     Invoke-WslAz -Distro $distro group create --name $group --location $region --tags @tags
 }
 
@@ -232,6 +250,8 @@ function Invoke-Step07 {
     $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
     $region = Get-ShipyardValue SHIPYARD_REGION
     $correlationId = [guid]::NewGuid().Guid
+    # Il cluster Arc fissa la regione dell'estensione AIO: in una regione non supportata 'az iot ops create' fallirebbe molto dopo.
+    Assert-ShipyardAioRegion -Region $region -Distro $distro
     Invoke-WslAz -Distro $distro extension add --upgrade --name connectedk8s
     Invoke-WslAz -Distro $distro connectedk8s connect --name $cluster --resource-group $group --location $region --kube-config /etc/rancher/k3s/k3s.yaml --correlation-id $correlationId --tags 'Datacenter=My House' 'CountryOrRegion=Italy' --enable-oidc-issuer --enable-workload-identity
     Invoke-WslAz -Distro $distro connectedk8s update --name $cluster --resource-group $group --kube-config /etc/rancher/k3s/k3s.yaml --enable-oidc-issuer --enable-workload-identity

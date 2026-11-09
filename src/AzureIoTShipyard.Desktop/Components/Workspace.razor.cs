@@ -412,6 +412,7 @@ void CreateProject()
         ["azureIotHub"] = "Microsoft.Devices/IotHubs", ["azureDps"] = "Microsoft.Devices/provisioningServices",
         ["azureManagedIdentity"] = "Microsoft.ManagedIdentity/userAssignedIdentities", ["azureAioInstance"] = "Microsoft.IoTOperations/instances",
         ["azureAdrNamespace"] = "Microsoft.DeviceRegistry/namespaces", ["azureAdrNamespaceId"] = "Microsoft.DeviceRegistry/namespaces",
+        ["azureAdrSchemaRegistry"] = "Microsoft.DeviceRegistry/schemaRegistries",
         ["azureVirtualNetwork"] = "Microsoft.Network/virtualNetworks", ["azureVirtualMachine"] = "Microsoft.Compute/virtualMachines"
     };
     // The code (vnetCode, vmCode) typed in the form for this parameter's VNet or VM; empty when the rule has none.
@@ -459,9 +460,13 @@ void CreateProject()
     {
         if (procedure is null) return "Nessuna procedura aperta";
         static string Norm(string s) => s.Replace(" ", "").ToLowerInvariant();
+        // The key is project (the tag query) + type, not the region: an AIO operation in westeurope must find the project's ADR namespace in
+        // uksouth (the ADR + IoT Hub preview and AIO have no region in common). The region only breaks ties: among several candidates the
+        // ones in the form's region win; when none is there, every region counts.
         var env = EnvironmentToken; var region = Norm(Value("region").Length > 0 ? Value("region") : projectRegion);
-        var scope = items.Where(i => (env.Length == 0 || i.Environment.Length == 0 || i.Environment.Equals(env, StringComparison.OrdinalIgnoreCase))
-            && (region.Length == 0 || i.Region.Length == 0 || Norm(i.Region) == region)).ToList();
+        var scope = items.Where(i => env.Length == 0 || i.Environment.Length == 0 || i.Environment.Equals(env, StringComparison.OrdinalIgnoreCase)).ToList();
+        bool InRegion(TaggedItem i) => region.Length == 0 || i.Region.Length == 0 || Norm(i.Region) == region;
+        List<TaggedItem> PreferRegion(List<TaggedItem> list) => list.Count > 1 && list.Any(InRegion) ? list.Where(InRegion).ToList() : list;
         var filled = new List<string>(); var ambiguous = new List<string>();
         var groupOfResource = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // parameter id -> resource group of the matched resource
         foreach (var p in Parameters.Where(p => !p.Secret && Value(p.Id).Length == 0))
@@ -470,8 +475,8 @@ void CreateProject()
             if (kind is null || !KindTypes.TryGetValue(kind, out var type)) continue;
             var role = ResourceNaming.RuleFor(procedure.Id, p.Id)?.Role ?? "";
             var code = CodeOf(p);
-            var candidates = scope.Where(i => i.Type.Equals(type, StringComparison.OrdinalIgnoreCase) && (i.Module.Length == 0 || role.Length == 0 || i.Module.Equals(role, StringComparison.OrdinalIgnoreCase))
-                && (code.Length == 0 || i.Code.Equals(code, StringComparison.OrdinalIgnoreCase))).ToList();
+            var candidates = PreferRegion(scope.Where(i => i.Type.Equals(type, StringComparison.OrdinalIgnoreCase) && (i.Module.Length == 0 || role.Length == 0 || i.Module.Equals(role, StringComparison.OrdinalIgnoreCase))
+                && (code.Length == 0 || i.Code.Equals(code, StringComparison.OrdinalIgnoreCase))).ToList());
             if (candidates.Count == 1)
             {
                 var c = candidates[0];
@@ -487,12 +492,12 @@ void CreateProject()
             var code = CodeOf(p);
             if (code.Length > 0)
             {
-                var byCode = scope.Where(i => i.Type.Equals("Microsoft.Resources/resourceGroups", StringComparison.OrdinalIgnoreCase) && i.Code.Equals(code, StringComparison.OrdinalIgnoreCase)).ToList();
+                var byCode = PreferRegion(scope.Where(i => i.Type.Equals("Microsoft.Resources/resourceGroups", StringComparison.OrdinalIgnoreCase) && i.Code.Equals(code, StringComparison.OrdinalIgnoreCase)).ToList());
                 if (byCode.Count == 1) { values[p.Id] = byCode[0].Name; validation.Remove(p.Id); filled.Add(p.Label); continue; }
                 if (byCode.Count > 1) { ambiguous.Add(p.Label); continue; }
             }
             var isAdr = p.Id.Equals("adrResourceGroup", StringComparison.OrdinalIgnoreCase);
-            var groups = groupOfResource.Where(g => isAdr == (ResourceKind(Parameters.First(x => x.Id == g.Key)) is "azureAdrNamespace" or "azureAdrNamespaceId")).Select(g => g.Value).Where(g => g.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var groups = groupOfResource.Where(g => isAdr == (ResourceKind(Parameters.First(x => x.Id == g.Key)) is "azureAdrNamespace" or "azureAdrNamespaceId" or "azureAdrSchemaRegistry")).Select(g => g.Value).Where(g => g.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (groups.Count == 1) { values[p.Id] = groups[0]; validation.Remove(p.Id); filled.Add(p.Label); }
             else if (groups.Count > 1) ambiguous.Add(p.Label);
         }
@@ -553,6 +558,7 @@ void CreateProject()
         "secretsidentity" or "opsidentity" or "managedidentityname" or "identityname" => "azureManagedIdentity",
         "namespacename" => "azureAdrNamespace",
         "namespaceresourceid" => "azureAdrNamespaceId",
+        "schemaregistry" => "azureAdrSchemaRegistry",
         "instancename" or "aioinstancename" => "azureAioInstance",
         _ => null
     };

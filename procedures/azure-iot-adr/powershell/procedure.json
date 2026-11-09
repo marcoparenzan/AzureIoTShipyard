@@ -216,7 +216,10 @@
         "subscriptionId",
         "region",
         "resourceGroup",
-        "storageAccount"
+        "storageAccount",
+        "projectName",
+        "environment",
+        "environmentKey"
       ],
       "arguments": [
         "-StepId",
@@ -238,7 +241,10 @@
         "projectName",
         "resourceGroup",
         "storageAccount",
-        "schemaRegistry"
+        "schemaRegistry",
+        "region",
+        "environment",
+        "environmentKey"
       ],
       "arguments": [
         "-StepId",

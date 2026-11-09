@@ -342,6 +342,89 @@ function Invoke-AzNative {
     }
 }
 
+function Get-ShipyardClusterProgress {
+    # Riga di stato sintetica del cluster (dal kubeconfig di Windows): pod pronti / totali e namespace con pod non ancora pronti.
+    # Solo informativa: un kubectl che fallisce non deve interrompere lo step.
+    $rows = try { & kubectl get pods -A --no-headers 2>$null } catch { $null }
+    if (-not $rows) { return 'cluster non raggiungibile da kubectl (la distribuzione WSL e'' accesa?)' }
+    $total = 0; $ready = 0; $pending = @{}
+    foreach ($row in @($rows)) {
+        $cols = -split $row
+        if ($cols.Count -lt 4) { continue }
+        $total++
+        $parts = $cols[2] -split '/'
+        if (($cols[3] -eq 'Running' -and $parts[0] -eq $parts[1]) -or $cols[3] -eq 'Completed') { $ready++ }
+        else { $pending[$cols[0]] = 1 + [int]$pending[$cols[0]] }
+    }
+    $line = "pod pronti $ready/$total"
+    if ($pending.Count) { $line += ' - in avvio: ' + (($pending.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)($($_.Value))" }) -join ', ') }
+    return $line
+}
+
+function Invoke-AzWithClusterProgress {
+    # Per i comandi lunghi sul cluster (az iot ops init/create): --no-progress e' obbligatorio con l'output rediretto (vedi step 13
+    # di azure-aio), quindi l'avanzamento lo mostra Shipyard: az gira in un processo separato e ogni $IntervalSeconds si stampano
+    # le nuove righe di az e lo stato dei pod del cluster. Se fallisce per una richiesta MFA si ripete con Invoke-Az, che la gestisce.
+    param([Parameter(Mandatory)][string[]]$Arguments, [int]$IntervalSeconds = 30)
+    # Si avvia direttamente il python.exe di Azure CLI come fa az.cmd: passando da cmd.exe argomenti come 'length(@)' si rompono.
+    $az = (Get-Command az -ErrorAction Stop).Source
+    $python = Join-Path (Split-Path (Split-Path $az)) 'python.exe'
+    $prefix = @()
+    if (Test-Path $python) { $prefix = @('-IBm', 'azure.cli'); $az = $python }
+    $quoted = @($prefix + $Arguments) | ForEach-Object { if ($_ -match '[\s"]' -or $_ -eq '') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }
+    $outFile = [IO.Path]::GetTempFileName(); $errFile = [IO.Path]::GetTempFileName()
+    Write-Host "az $($Arguments -join ' ')" -ForegroundColor DarkGray
+    Write-Host "Avanzamento ogni $IntervalSeconds s (stato dei pod del cluster)." -ForegroundColor DarkGray
+    $printed = @{ $outFile = 0; $errFile = 0 }
+    $flush = {
+        foreach ($file in @($outFile, $errFile)) {
+            $stream = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite')
+            try { $all = ([IO.StreamReader]::new($stream)).ReadToEnd() } finally { $stream.Dispose() }
+            $lines = @($all -split "`r?`n" | Where-Object { $_ -ne '' })
+            for ($i = $printed[$file]; $i -lt $lines.Count; $i++) { Write-Host $lines[$i] }
+            $printed[$file] = $lines.Count
+        }
+    }
+    try {
+        $process = Start-Process -FilePath $az -ArgumentList $quoted -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+        $null = $process.Handle  # Windows PowerShell: senza handle ExitCode resta vuoto.
+        $started = Get-Date
+        while (-not $process.WaitForExit($IntervalSeconds * 1000)) {
+            & $flush
+            $elapsed = (Get-Date) - $started
+            Write-Host ("[{0:mm\:ss}] {1}" -f $elapsed, (Get-ShipyardClusterProgress)) -ForegroundColor Cyan
+        }
+        $process.WaitForExit()
+        & $flush
+        Write-Host ("[{0:mm\:ss}] {1}" -f ((Get-Date) - $started), (Get-ShipyardClusterProgress)) -ForegroundColor Cyan
+        if ($process.ExitCode -eq 0) { return }
+        $text = (Get-Content $outFile, $errFile -Raw -ErrorAction SilentlyContinue) -join "`n"
+        if (Get-AzClaimsChallenge -Text $text) { Invoke-Az @Arguments; return }
+        throw "Azure CLI ha restituito exit code $($process.ExitCode)."
+    }
+    finally { Remove-Item $outFile, $errFile -Force -ErrorAction SilentlyContinue }
+}
+
+function Assert-ShipyardAioRegion {
+    # L'estensione microsoft.iotoperations si installa nella regione del cluster Arc e non esiste ovunque (es. uksouth):
+    # 'az iot ops create' fallirebbe solo alla fine con ExtensionTypeRegistrationGetFailed. Si controlla prima, sulle regioni
+    # dichiarate dal provider Microsoft.IoTOperations (nomi visualizzati, es. 'West Europe' -> westeurope).
+    # Con -Distro si usa az in WSL (procedura Azure Kubernetes), altrimenti az di Windows. Se la lista non e' leggibile: solo avviso.
+    param([Parameter(Mandatory)][string]$Region, [string]$Distro)
+    $arguments = @('provider', 'show', '-n', 'Microsoft.IoTOperations', '--query', "resourceTypes[?resourceType=='instances'].locations[]", '--output', 'tsv', '--only-show-errors')
+    if ($Distro) {
+        $command = 'az ' + (($arguments | ForEach-Object { ConvertTo-BashSingleQuoted $_ }) -join ' ')
+        $result = Invoke-WslBashCaptured -Distro $Distro -Command $command
+    }
+    else { $result = Invoke-AzNative -Arguments $arguments -Quiet }
+    $locations = @(if ($result.ExitCode -eq 0) { $result.Text -split "`r?`n" | Where-Object { $_.Trim() } | ForEach-Object { ($_ -replace '\s', '').ToLowerInvariant() } })
+    if (-not $locations) { Write-Host "Impossibile leggere le regioni di Azure IoT Operations: controllo della regione '$Region' saltato." -ForegroundColor Yellow; return }
+    if ($locations -notcontains $Region.ToLowerInvariant()) {
+        throw "Azure IoT Operations non e' disponibile nella regione '$Region' (regione del cluster Arc). Regioni supportate: $($locations -join ', '). Scegliere una di queste come regione del progetto."
+    }
+    Write-Host "Regione '$Region' supportata da Azure IoT Operations." -ForegroundColor Green
+}
+
 function Get-AzClaimsChallenge {
     # Estrae il token claims challenge stampato da Azure CLI in caso di CA/MFA.
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Text)

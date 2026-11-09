@@ -4,16 +4,14 @@
   "description": "Installa Azure IoT Operations su k3s in WSL e configura le risorse Azure richieste. Il cluster Kubernetes e il collegamento ad Arc sono nella procedura Azure Kubernetes.",
   "technology": "powershell",
   "order": 80,
-  "preamble": [
-    "04",
-    "05"
-  ],
+  "preamble": [],
   "operations": [
     {
       "id": "support",
       "name": "Crea risorse di supporto",
-      "description": "Storage account, Key Vault, identity e schema registry.",
+      "description": "Storage account, Key Vault, identity e schema registry nel resource group AIO esistente. Usa az di Windows: WSL non serve.",
       "actions": [
+        "01",
         "08",
         "09",
         "10",
@@ -25,8 +23,10 @@
     {
       "id": "instance",
       "name": "Crea istanza AIO",
-      "description": "Inizializza il cluster, crea l'istanza, sincronizza i secret e assegna le identity.",
+      "description": "Login e provider in WSL, poi inizializza il cluster, crea l'istanza, sincronizza i secret e assegna le identity.",
       "actions": [
+        "04",
+        "05",
         "13",
         "14",
         "15",
@@ -175,6 +175,21 @@
   ],
   "steps": [
     {
+      "id": "01",
+      "name": "Accesso Azure (Windows)",
+      "description": "Login con az di Windows, subscription di lavoro, resource provider e estensione azure-iot-ops. Non usa WSL: il cluster e la risorsa Arc/AIO devono gia' esistere.",
+      "expectedResult": "az account show punta alla subscription richiesta, i provider sono Registered e l'estensione azure-iot-ops e' installata.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "tenantId",
+        "subscriptionId"
+      ],
+      "arguments": [
+        "-StepId",
+        "01"
+      ]
+    },
+    {
       "id": "04",
       "name": "Login Azure",
       "description": "Autentica il nodo con device code e seleziona la subscription di lavoro.",
@@ -214,7 +229,6 @@
       "expectedResult": "Esiste uno storage account StorageV2 con hierarchical namespace attivo.",
       "script": "procedure.ps1",
       "parameters": [
-        "wslDistro",
         "storageAccount",
         "aioCode",
         "resourceGroup",
@@ -232,7 +246,6 @@
       "expectedResult": "Il Key Vault e' disponibile nel resource group AIO.",
       "script": "procedure.ps1",
       "parameters": [
-        "wslDistro",
         "keyVault",
         "aioCode",
         "resourceGroup",
@@ -253,7 +266,6 @@
       ],
       "script": "procedure.ps1",
       "parameters": [
-        "wslDistro",
         "secretsIdentity",
         "keyVault",
         "aioCode",
@@ -272,7 +284,6 @@
       "expectedResult": "La user-assigned managed identity AIO e' disponibile.",
       "script": "procedure.ps1",
       "parameters": [
-        "wslDistro",
         "opsIdentity",
         "aioCode",
         "resourceGroup",
@@ -293,7 +304,6 @@
       ],
       "script": "procedure.ps1",
       "parameters": [
-        "wslDistro",
         "subscriptionId",
         "schemaRegistry",
         "storageAccount",

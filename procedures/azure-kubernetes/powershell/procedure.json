@@ -26,6 +26,14 @@
         "06",
         "07"
       ]
+    },
+    {
+      "id": "tools",
+      "name": "Strumenti Kubernetes (k9s)",
+      "description": "k9s in WSL e accesso al cluster k3s da Windows: kubeconfig, kubectl e k9s per Windows.",
+      "actions": [
+        "08"
+      ]
     }
   ],
   "documentation": "../README.md",
@@ -37,6 +45,13 @@
       "environmentVariable": "SHIPYARD_WSL_DISTRO",
       "browse": "wslDistribution",
       "default": "Ubuntu-26.04"
+    },
+    {
+      "id": "wslUser",
+      "label": "Utente Linux",
+      "description": "Utente predefinito creato dallo step 01 nella distribuzione WSL al posto della prima apertura interattiva, con sudo senza password (gli step successivi usano sudo senza terminale). Vuoto = nome utente Windows in minuscolo. Se la distribuzione ha gia' un utente predefinito diverso da root non viene toccata.",
+      "environmentVariable": "SHIPYARD_WSL_USER",
+      "required": false
     },
     {
       "id": "tenantId",
@@ -116,15 +131,16 @@
     {
       "id": "01",
       "name": "WSL e distribuzione",
-      "description": "Verifica WSL e la distribuzione scelta: se WSL manca lo installa (richiede amministratore e un riavvio), se manca solo la distribuzione la installa, se c'e gia non fa nulla.",
-      "expectedResult": "La distribuzione WSL compare tra quelle installate ed e' avviabile.",
+      "description": "Verifica WSL e la distribuzione scelta: se WSL manca lo installa (richiede amministratore e un riavvio), se manca solo la distribuzione la installa senza prima apertura interattiva; poi crea l'utente Linux predefinito se la distribuzione usa ancora root.",
+      "expectedResult": "La distribuzione WSL compare tra quelle installate, e' avviabile e ha un utente predefinito diverso da root.",
       "tips": [
-        "Al primo avvio Windows puo' chiedere la creazione dell'utente Linux.",
+        "L'utente Linux viene creato senza password con sudo senza password: nessuna richiesta interattiva.",
         "Questo e' lo step host-specifico che verra' sostituito nella futura versione Linux."
       ],
       "script": "procedure.ps1",
       "parameters": [
-        "wslDistro"
+        "wslDistro",
+        "wslUser"
       ],
       "arguments": [
         "-StepId",
@@ -134,10 +150,11 @@
     {
       "id": "02",
       "name": "k3s",
-      "description": "Installa una distribuzione Kubernetes leggera nel nodo target.",
-      "expectedResult": "Il servizio k3s e' attivo e il kubeconfig e' leggibile dall'utente.",
+      "description": "Installa una distribuzione Kubernetes leggera nel nodo target e attende che il nodo sia Ready.",
+      "expectedResult": "Il servizio k3s e' attivo, il nodo e' Ready e il kubeconfig e' in ~/.kube/config dell'utente WSL.",
       "tips": [
-        "k3s e' il runtime edge su cui verranno distribuiti i componenti AIO."
+        "k3s e' il runtime edge su cui verranno distribuiti i componenti AIO.",
+        "Per k9s e per usare il cluster da Windows: operazione 'Strumenti Kubernetes (k9s)'."
       ],
       "script": "procedure.ps1",
       "parameters": [
@@ -234,6 +251,25 @@
       "arguments": [
         "-StepId",
         "07"
+      ]
+    },
+    {
+      "id": "08",
+      "name": "k9s e accesso da Windows",
+      "description": "Installa k9s in WSL, copia il kubeconfig di k3s su Windows (%USERPROFILE%\\.kube\\config) e installa kubectl e k9s per Windows con winget. Richiede k3s (step 02).",
+      "expectedResult": "'k9s' funziona in WSL; da un nuovo terminale Windows 'kubectl get nodes' e 'k9s' vedono il cluster k3s.",
+      "tips": [
+        "Da Windows: aprire un nuovo terminale (PATH aggiornato da winget) ed eseguire 'kubectl get nodes' o 'k9s'. WSL2 inoltra 127.0.0.1:6443 a Windows.",
+        "Un kubeconfig Windows gia' esistente e diverso non viene sovrascritto: quello di k3s va in %USERPROFILE%\\.kube\\k3s-<distro>.yaml.",
+        "Gli strumenti gia' presenti non vengono reinstallati."
+      ],
+      "script": "procedure.ps1",
+      "parameters": [
+        "wslDistro"
+      ],
+      "arguments": [
+        "-StepId",
+        "08"
       ]
     }
   ]

@@ -2,12 +2,13 @@
 .SYNOPSIS
     Installa e configura Azure IoT Operations da una VM Windows.
 .DESCRIPTION
-    Gli step 04 e 05 (login e provider in WSL) sono il preambolo di ogni operazione; il cluster
-    Kubernetes e il collegamento ad Arc sono nella procedura Azure Kubernetes.
+    Le risorse di supporto (step 01, 08-12) usano az di Windows e non richiedono WSL: il resource group e la risorsa
+    Arc/AIO devono gia' esistere. Login e provider in WSL (04 e 05) servono solo all'operazione sull'istanza (13-16),
+    che lavora sul cluster. Il cluster e il collegamento ad Arc sono nella procedura Azure Kubernetes.
 #>
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('04', '05', '08', '09', '10', '11', '12', '13', '14', '15', '16')]
+    [ValidateSet('01', '04', '05', '08', '09', '10', '11', '12', '13', '14', '15', '16')]
     [string]$StepId
 )
 
@@ -18,61 +19,73 @@ function Invoke-Step04 { Connect-ShipyardWslAzure }
 
 function Invoke-Step05 { Register-ShipyardWslProviders }
 
+function Get-AzTsv {
+    # Lettura silenziosa con az di Windows: restituisce il valore o fallisce con il testo dell'errore.
+    param([Parameter(Mandatory)][string[]]$Arguments)
+    $result = Invoke-AzNative -Arguments ($Arguments + @('--output', 'tsv')) -Quiet
+    if ($result.ExitCode -ne 0) { throw "Azure CLI ha restituito exit code $($result.ExitCode): $($result.Text)" }
+    return $result.Text.Trim()
+}
+
+function Invoke-Step01 {
+    # Operazione "risorse di supporto": az di Windows, nessun WSL. Il resource group AIO e la risorsa Arc/AIO esistono gia'.
+    Initialize-AzureContext -TenantId (Get-ShipyardValue SHIPYARD_TENANT_ID) -SubscriptionId (Get-ShipyardValue SHIPYARD_SUBSCRIPTION_ID)
+    Register-AzureProviders -Providers @('Microsoft.ExtendedLocation','Microsoft.Kubernetes','Microsoft.KubernetesConfiguration','Microsoft.IoTOperations','Microsoft.DeviceRegistry','Microsoft.SecretSyncController')
+    # L'estensione dipende da pacchetti (cryptography, ecc.) che non hanno wheel per il Python a 32 bit della CLI x86: pip prova a compilarli
+    # da sorgente e fallisce con 'Cannot import maturin'. Meglio un messaggio chiaro prima di arrivarci.
+    $azPath = (Get-Command az -ErrorAction SilentlyContinue).Source
+    if ($azPath -and $azPath -like '*Program Files (x86)*' -and [Environment]::Is64BitOperatingSystem) {
+        throw "Azure CLI installata e' la versione a 32 bit ($azPath): l'estensione azure-iot-ops non si installa. Sostituirla con quella a 64 bit: winget uninstall --id Microsoft.AzureCLI -e; winget install --id Microsoft.AzureCLI -e --architecture x64. Poi riaprire l'applicazione."
+    }
+    Invoke-Az extension add --upgrade --name azure-iot-ops --yes
+}
+
 function Invoke-Step08 {
     # Prepara ADLS Gen2 per lo schema registry, inclusa la gerarchia namespace.
-    $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
     $name = Get-ShipyardValue SHIPYARD_AIO_STORAGE_ACCOUNT
     $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
     $region = Get-ShipyardValue SHIPYARD_REGION
-    Invoke-WslAz -Distro $distro storage account create --name $name --resource-group $group --location $region --sku Standard_LRS --kind StorageV2 --hns true
+    Invoke-Az storage account create --name $name --resource-group $group --location $region --sku Standard_LRS --kind StorageV2 --hns true
 }
 
 function Invoke-Step09 {
     # Crea Key Vault; i segreti rimangono centralizzati e vengono sincronizzati.
-    $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
     $name = Get-ShipyardValue SHIPYARD_AIO_KEY_VAULT
     $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
     $region = Get-ShipyardValue SHIPYARD_REGION
-    Invoke-WslAz -Distro $distro keyvault create --name $name --resource-group $group --location $region
+    Invoke-Az keyvault create --name $name --resource-group $group --location $region
 }
 
 function Invoke-Step10 {
-    # Crea l'identità dedicata al secret sync e limita il suo ruolo al vault.
-    $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
+    # Crea l'identita' dedicata al secret sync e limita il suo ruolo al vault.
     $identity = Get-ShipyardValue SHIPYARD_AIO_SECRETS_IDENTITY
     $vault = Get-ShipyardValue SHIPYARD_AIO_KEY_VAULT
     $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
     $region = Get-ShipyardValue SHIPYARD_REGION
-    Invoke-WslAz -Distro $distro identity create --name $identity --resource-group $group --location $region
-    $qGroup = ConvertTo-BashSingleQuoted $group; $qVault = ConvertTo-BashSingleQuoted $vault; $qIdentity = ConvertTo-BashSingleQuoted $identity
-    $vaultId = Get-WslBashOutput -Distro $distro -Command "az keyvault show -g $qGroup -n $qVault --query id -o tsv"
-    $principalId = Get-WslBashOutput -Distro $distro -Command "az identity show -g $qGroup -n $qIdentity --query principalId -o tsv"
-    Invoke-WslAz -Distro $distro role assignment create --assignee $principalId --role Contributor --scope $vaultId
+    Invoke-Az identity create --name $identity --resource-group $group --location $region
+    $vaultId = Get-AzTsv @('keyvault', 'show', '-g', $group, '-n', $vault, '--query', 'id')
+    $principalId = Get-AzTsv @('identity', 'show', '-g', $group, '-n', $identity, '--query', 'principalId')
+    Invoke-Az role assignment create --assignee $principalId --role Contributor --scope $vaultId
 }
 
 function Invoke-Step11 {
     # Crea la managed identity applicativa assegnata successivamente ad AIO.
-    $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
     $identity = Get-ShipyardValue SHIPYARD_AIO_OPS_IDENTITY
     $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
     $region = Get-ShipyardValue SHIPYARD_REGION
-    Invoke-WslAz -Distro $distro identity create --name $identity --resource-group $group --location $region
+    Invoke-Az identity create --name $identity --resource-group $group --location $region
 }
 
 function Invoke-Step12 {
     # Crea lo schema registry e lo collega allo storage preparato nello step 08.
-    $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
     $subscription = Get-ShipyardValue SHIPYARD_SUBSCRIPTION_ID
     $registry = Get-ShipyardValue SHIPYARD_AIO_SCHEMA_REGISTRY
     $storage = Get-ShipyardValue SHIPYARD_AIO_STORAGE_ACCOUNT
     $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
     $project = Get-ShipyardValue SHIPYARD_PROJECT_NAME
-    Invoke-WslAz -Distro $distro extension add --upgrade --name azure-iot-ops
-    $qGroup = ConvertTo-BashSingleQuoted $group; $qStorage = ConvertTo-BashSingleQuoted $storage
-    $storageId = Get-WslBashOutput -Distro $distro -Command "az storage account show -g $qGroup -n $qStorage --query id -o tsv"
-    Invoke-WslAz -Distro $distro iot ops schema registry create --subscription $subscription -g $group -n $registry --registry-namespace $project --sa-resource-id $storageId --sa-container schemaregistry
+    $storageId = Get-AzTsv @('storage', 'account', 'show', '-g', $group, '-n', $storage, '--query', 'id')
+    Invoke-Az iot ops schema registry create --subscription $subscription -g $group -n $registry --registry-namespace $project --sa-resource-id $storageId --sa-container schemaregistry
 }
-
 function Invoke-Step13 {
     # Inizializza le estensioni e i componenti base AIO sul cluster Arc-enabled.
     $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
@@ -123,6 +136,7 @@ function Invoke-Step16 {
 
 switch ($StepId) {
     # Il dispatcher mantiene ogni fase avviabile e ripetibile singolarmente.
+    '01' { Invoke-Step01 }
     '04' { Invoke-Step04 }
     '05' { Invoke-Step05 }
     '08' { Invoke-Step08 }

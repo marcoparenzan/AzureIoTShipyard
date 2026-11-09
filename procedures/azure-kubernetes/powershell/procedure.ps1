@@ -8,7 +8,7 @@
 #>
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('01', '02', '03', '04', '05', '06', '07')]
+    [ValidateSet('01', '02', '03', '04', '05', '06', '07', '08')]
     [string]$StepId
 )
 
@@ -23,27 +23,149 @@ function Get-WslInstalledDistros {
     return @(($text -replace "`0", '') -split "[`r`n]+" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notlike 'docker-desktop*' })
 }
 
+function Test-WslAvailable {
+    # 'wsl --list' fallisce anche quando WSL c'e' ma non ha distribuzioni: 'wsl --status' distingue WSL assente da WSL vuoto.
+    $env:WSL_UTF8 = '1'
+    try { $null = & wsl --status 2>&1 } catch { return $false }
+    return $LASTEXITCODE -eq 0
+}
+
+function Get-ShipyardWslUserName {
+    # Utente Linux predefinito: parametro esplicito oppure nome utente Windows ridotto alle regole di useradd.
+    $name = Get-ShipyardValue SHIPYARD_WSL_USER -Optional
+    if ([string]::IsNullOrWhiteSpace($name)) { $name = ($env:USERNAME ?? 'shipyard').ToLowerInvariant() -replace '[^a-z0-9_-]', '' }
+    if ($name -notmatch '\A[a-z_][a-z0-9_-]{0,31}\z' -or $name -eq 'root') { throw "Nome utente Linux non valido: '$name'. Usare minuscole, cifre, '_' o '-' (inizia con lettera o '_')." }
+    return $name
+}
+
+function Initialize-ShipyardWslUser {
+    # Sostituisce la prima apertura interattiva (che chiede utente e password e bloccherebbe la console Shipyard):
+    # crea l'utente come root, gli da' sudo senza password (gli step successivi usano sudo senza terminale) e lo rende predefinito.
+    param([Parameter(Mandatory)][string]$Distro)
+    $user = Get-ShipyardWslUserName
+    $current = (& wsl -d $Distro -- id -un 2>$null | Out-String).Trim()
+    if ($LASTEXITCODE -eq 0 -and $current -and $current -ne 'root') {
+        Write-Host "Utente predefinito di ${Distro}: $current. Nessuna azione." -ForegroundColor Green
+        return
+    }
+    Write-Host "Creo l'utente Linux '$user' in $Distro (sudo senza password) e lo imposto come predefinito." -ForegroundColor Cyan
+    $q = ConvertTo-BashSingleQuoted $user
+    $script = @"
+set -e
+u=$q
+id -u "`$u" >/dev/null 2>&1 || useradd -m -s /bin/bash -G sudo "`$u"
+printf '%s ALL=(ALL) NOPASSWD:ALL\n' "`$u" > "/etc/sudoers.d/90-shipyard-`$u"
+chmod 0440 "/etc/sudoers.d/90-shipyard-`$u"
+visudo -cf "/etc/sudoers.d/90-shipyard-`$u" >/dev/null
+touch /etc/wsl.conf
+if grep -q '^\[user\]' /etc/wsl.conf; then sed -i "/^\[user\]/,/^\[/{s/^default=.*/default=`$u/}" /etc/wsl.conf; grep -q '^default=' /etc/wsl.conf || sed -i "/^\[user\]/a default=`$u" /etc/wsl.conf
+else printf '\n[user]\ndefault=%s\n' "`$u" >> /etc/wsl.conf; fi
+"@ -replace "`r", ''
+    # Base64: lo script multilinea con virgolette attraversa la riga di comando di wsl.exe senza problemi di quoting.
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($script))
+    & wsl -d $Distro -u root -- bash -c "echo $encoded | base64 -d | bash"
+    if ($LASTEXITCODE -ne 0) { throw "Creazione dell'utente Linux fallita: exit code $LASTEXITCODE." }
+    # wsl.conf viene letto all'avvio: si riavvia la distribuzione e, se il comando esiste, si imposta l'utente anche lato Windows.
+    & wsl --manage $Distro --set-default-user $user 2>&1 | Out-Null
+    & wsl --terminate $Distro 2>&1 | Out-Null
+    $check = (& wsl -d $Distro -- id -un 2>$null | Out-String).Trim()
+    if ($check -ne $user) { throw "L'utente predefinito di $Distro e' '$check' invece di '$user'." }
+    Write-Host "Utente predefinito di ${Distro}: $user." -ForegroundColor Green
+}
+
 function Invoke-Step01 {
     # WSL e distribuzione che ospitera' il nodo Kubernetes: installa quello che manca, non tocca quello che c'e'.
     $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
-    $installed = Get-WslInstalledDistros
+    $wslAvailable = Test-WslAvailable
+    $installed = if ($wslAvailable) { Get-WslInstalledDistros } else { $null }
     if ($null -ne $installed -and $installed -contains $distro) {
-        Write-Host "La distribuzione $distro e' gia' installata: nessuna azione." -ForegroundColor Green
+        Write-Host "La distribuzione $distro e' gia' installata." -ForegroundColor Green
+        Initialize-ShipyardWslUser -Distro $distro
         return
     }
-    if ($null -eq $installed) { Write-Host 'WSL non risulta installato (o non risponde): lo installo insieme alla distribuzione. Servono i privilegi di amministratore.' -ForegroundColor Yellow }
+    if (-not $wslAvailable) { Write-Host 'WSL non risulta installato: lo installo insieme alla distribuzione. Servono i privilegi di amministratore.' -ForegroundColor Yellow }
     else { Write-Host "WSL e' presente ma la distribuzione $distro manca: la installo." -ForegroundColor Cyan }
-    & wsl --install $distro
+    # --no-launch: niente prima apertura interattiva (richiesta di utente e password), l'utente lo crea Initialize-ShipyardWslUser.
+    & wsl --install $distro --no-launch
     if ($LASTEXITCODE -ne 0) { throw "Installazione WSL fallita: $LASTEXITCODE. Verificare di aver avviato l'applicazione come amministratore e che il nome '$distro' sia tra quelli di 'wsl --list --online'." }
-    if ($null -eq $installed) {
-        throw "WSL e la distribuzione $distro sono stati installati: riavviare Windows, completare la prima apertura della distribuzione (utente e password) e rieseguire gli step."
+    if (-not $wslAvailable) {
+        throw "WSL e la distribuzione $distro sono stati installati: riavviare Windows e rieseguire lo step 01, che completera' la creazione dell'utente Linux."
+    }
+    Initialize-ShipyardWslUser -Distro $distro
+}
+
+function Invoke-WslScript {
+    # Script bash multilinea passato in base64: wsl.exe espande i '$' della riga di comando prima di bash, cosi' invece arrivano intatti.
+    param([Parameter(Mandatory)][string]$Distro, [Parameter(Mandatory)][string]$Script)
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($Script -replace "`r", '')))
+    & wsl -d $Distro -- bash -lc "echo $encoded | base64 -d | bash"
+    if ($LASTEXITCODE -ne 0) { throw "Il comando WSL ha restituito exit code $LASTEXITCODE." }
+}
+
+function Install-ShipyardWindowsKubeTools {
+    # kubectl e k9s anche su Windows (winget), per guardare il cluster k3s senza entrare in WSL. Non blocca lo step se winget manca.
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { Write-Host 'winget non disponibile: kubectl e k9s per Windows non installati.' -ForegroundColor Yellow; return }
+    foreach ($tool in @(@{ Command = 'kubectl'; Id = 'Kubernetes.kubectl' }, @{ Command = 'k9s'; Id = 'Derailed.k9s' })) {
+        if (Get-Command $tool.Command -ErrorAction SilentlyContinue) { Write-Host "$($tool.Command) per Windows gia' presente." -ForegroundColor Green; continue }
+        Write-Host "Installo $($tool.Command) per Windows (winget $($tool.Id))." -ForegroundColor Cyan
+        & winget install --id $tool.Id -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity
+        if ($LASTEXITCODE -ne 0) { Write-Host "Installazione di $($tool.Command) per Windows fallita (winget $LASTEXITCODE): proseguo." -ForegroundColor Yellow }
     }
 }
 
+function Export-ShipyardKubeconfigToWindows {
+    # WSL2 inoltra localhost: il kubeconfig di k3s (server https://127.0.0.1:6443) funziona cosi' com'e' anche da Windows.
+    # Non sovrascrive un kubeconfig Windows diverso: in quel caso salva a parte e indica come usarlo.
+    param([Parameter(Mandatory)][string]$Distro)
+    $content = ((& wsl -d $Distro -- cat /etc/rancher/k3s/k3s.yaml) -join "`n") + "`n"
+    if ($LASTEXITCODE -ne 0 -or $content -notmatch 'apiVersion') { throw "Impossibile leggere /etc/rancher/k3s/k3s.yaml da $Distro." }
+    $kubeDirectory = Join-Path $HOME '.kube'
+    New-Item -ItemType Directory -Force $kubeDirectory | Out-Null
+    $target = Join-Path $kubeDirectory 'config'
+    if ((Test-Path $target) -and ([IO.File]::ReadAllText($target) -ne $content)) {
+        $target = Join-Path $kubeDirectory "k3s-$Distro.yaml"
+        Write-Host "Esiste gia' un kubeconfig Windows diverso: quello di k3s e' in $target (usare `$env:KUBECONFIG = '$target')." -ForegroundColor Yellow
+    }
+    [IO.File]::WriteAllText($target, $content, [Text.UTF8Encoding]::new($false))
+    Write-Host "Kubeconfig per Windows: $target" -ForegroundColor Green
+}
+
 function Invoke-Step02 {
-    # Installa k3s in WSL e attende che il cluster locale diventi interrogabile.
+    # Installa k3s in WSL, attende che il nodo sia Ready e lascia il kubeconfig all'utente WSL.
     $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
     Invoke-WslBash -Distro $distro -Command 'curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--write-kubeconfig-mode 644" sh -'
+    Invoke-WslScript -Distro $distro -Script @'
+set -e
+echo "Attendo che il nodo k3s sia Ready..."
+for i in $(seq 1 60); do kubectl get nodes 2>/dev/null | grep -q ' Ready ' && break; sleep 5; done
+kubectl get nodes
+mkdir -p ~/.kube
+cp /etc/rancher/k3s/k3s.yaml ~/.kube/config
+chmod 600 ~/.kube/config
+'@
+}
+
+function Invoke-Step08 {
+    # Strumenti facoltativi: k9s in WSL, kubeconfig su Windows, kubectl e k9s per Windows.
+    $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
+    Invoke-WslScript -Distro $distro -Script @'
+set -e
+if ! test -r /etc/rancher/k3s/k3s.yaml; then echo "k3s non trovato in WSL: eseguire prima lo step 02." >&2; exit 3; fi
+mkdir -p ~/.kube
+cp /etc/rancher/k3s/k3s.yaml ~/.kube/config
+chmod 600 ~/.kube/config
+if command -v k9s >/dev/null; then
+  echo "k9s gia' presente in WSL."
+else
+  echo "Installo k9s in WSL."
+  curl -fsSL -o /tmp/k9s.deb "https://github.com/derailed/k9s/releases/latest/download/k9s_linux_$(dpkg --print-architecture).deb"
+  sudo dpkg -i /tmp/k9s.deb >/dev/null
+  rm -f /tmp/k9s.deb
+fi
+k9s version --short | head -1
+'@
+    Export-ShipyardKubeconfigToWindows -Distro $distro
+    Install-ShipyardWindowsKubeTools
 }
 
 function Invoke-Step03 {
@@ -88,4 +210,5 @@ switch ($StepId) {
     '05' { Invoke-Step05 }
     '06' { Invoke-Step06 }
     '07' { Invoke-Step07 }
+    '08' { Invoke-Step08 }
 }

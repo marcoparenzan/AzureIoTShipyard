@@ -421,6 +421,7 @@ function Invoke-Az {
     Write-Host 'Conditional Access richiede MFA aggiuntiva. Rinnovo interattivo della sessione Azure CLI...' -ForegroundColor Yellow
     $loginArguments = @(
         'login',
+        '--use-device-code',
         '--tenant', $tenantId,
         '--scope', 'https://management.core.windows.net//.default',
         '--claims-challenge', $claimsChallenge,
@@ -442,6 +443,14 @@ function Invoke-Az {
     if ($retry.ExitCode -ne 0) { throw "Azure CLI ha restituito exit code $($retry.ExitCode) anche dopo il rinnovo MFA." }
 }
 
+function ConvertTo-WslEncodedCommand {
+    # wsl.exe rilegge la riga di comando: doppi apici, spazi e '$' dentro il comando bash arrivano alterati (es. 'positional parameter cannot be found').
+    # Il comando viaggia quindi in base64, solo caratteri sicuri, e bash lo decodifica ed esegue.
+    param([Parameter(Mandatory)][string]$Command)
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($Command -replace "`r", '')))
+    # Nessun doppio apice nella riga esterna (verrebbero rimossi da wsl.exe); process substitution: lo stdin resta libero per i comandi interattivi.
+    return 'bash <(echo ' + $encoded + ' | base64 -d)'
+}
 function Invoke-WslBash {
     # Inoltra un comando bash alla distribuzione selezionata e propaga l'exit code.
     param(
@@ -449,7 +458,7 @@ function Invoke-WslBash {
         [Parameter(Mandatory)][string]$Command
     )
     Write-Host "wsl -d $Distro -- bash -lc <command>" -ForegroundColor DarkGray
-    & wsl -d $Distro -- bash -lc $Command
+    & wsl -d $Distro -- bash -lc (ConvertTo-WslEncodedCommand $Command)
     if ($LASTEXITCODE -ne 0) { throw "Il comando WSL ha restituito exit code $LASTEXITCODE." }
 }
 
@@ -463,7 +472,50 @@ function Invoke-WslAz {
     )
     if ($PSBoundParameters.ContainsKey('Output')) { $Arguments += @('--output', $Output) }
     $command = 'az ' + (($Arguments | ForEach-Object { ConvertTo-BashSingleQuoted $_ }) -join ' ')
+    $result = Invoke-WslBashCaptured -Distro $Distro -Command $command
+    if ($result.ExitCode -eq 0) { return }
+
+    # Come Invoke-Az per l'az di Windows: se Conditional Access chiede MFA aggiuntiva (claims challenge) rinnova la sessione
+    # di WSL con device code, che non richiede un browser dentro WSL, e ripete il comando una sola volta.
+    $claimsChallenge = Get-AzClaimsChallenge -Text $result.Text
+    if (-not $claimsChallenge) { throw "Il comando WSL ha restituito exit code $($result.ExitCode)." }
+    $tenantId = (Get-WslBashOutput -Distro $Distro -Command 'az account show --query tenantId --output tsv' | Out-String).Trim()
+    $subscriptionId = (Get-WslBashOutput -Distro $Distro -Command 'az account show --query id --output tsv' | Out-String).Trim()
+    if ([string]::IsNullOrWhiteSpace($tenantId)) { throw 'Conditional Access richiede una nuova autenticazione, ma Azure CLI in WSL non ha restituito il tenant corrente.' }
+    Write-Host 'Conditional Access richiede MFA aggiuntiva. Rinnovo la sessione Azure CLI in WSL (device code)...' -ForegroundColor Yellow
+    $login = 'az login --use-device-code --tenant ' + (ConvertTo-BashSingleQuoted $tenantId) +
+        ' --scope https://management.core.windows.net//.default --claims-challenge ' + (ConvertTo-BashSingleQuoted $claimsChallenge) +
+        ' --allow-no-subscriptions --output none'
+    Invoke-WslBash -Distro $Distro -Command $login
+    if (-not [string]::IsNullOrWhiteSpace($subscriptionId)) {
+        Invoke-WslBash -Distro $Distro -Command ('az account set --subscription ' + (ConvertTo-BashSingleQuoted $subscriptionId))
+    }
+    Write-Host 'MFA completata. Nuovo tentativo del comando...' -ForegroundColor Green
     Invoke-WslBash -Distro $Distro -Command $command
+}
+
+function Invoke-WslBashCaptured {
+    # Esegue un comando in WSL mostrando l'output in tempo reale e restituendo anche testo ed exit code (stdout e stderr insieme).
+    param(
+        [Parameter(Mandatory)][string]$Distro,
+        [Parameter(Mandatory)][string]$Command
+    )
+    Write-Host "wsl -d $Distro -- bash -lc <command>" -ForegroundColor DarkGray
+    $lines = [System.Collections.Generic.List[string]]::new()
+    $previousNativePreference = $PSNativeCommandUseErrorActionPreference
+    try {
+        # Con la preferenza attiva un exit code diverso da zero lancerebbe un'eccezione prima di poterlo leggere.
+        $PSNativeCommandUseErrorActionPreference = $false
+        & wsl -d $Distro -- bash -lc (ConvertTo-WslEncodedCommand $Command) 2>&1 | ForEach-Object {
+            # Le righe di stderr arrivano come ErrorRecord: una riga vuota stamperebbe il nome del tipo di eccezione.
+            $line = if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.Exception.Message } else { "$_" }
+            $lines.Add($line)
+            Write-Host $line
+        }
+        $exitCode = $LASTEXITCODE
+    }
+    finally { $PSNativeCommandUseErrorActionPreference = $previousNativePreference }
+    return [pscustomobject]@{ ExitCode = $exitCode; Text = ($lines -join "`n") }
 }
 
 function Get-WslBashOutput {
@@ -472,7 +524,7 @@ function Get-WslBashOutput {
         [Parameter(Mandatory)][string]$Distro,
         [Parameter(Mandatory)][string]$Command
     )
-    $output = & wsl -d $Distro -- bash -lc $Command
+    $output = & wsl -d $Distro -- bash -lc (ConvertTo-WslEncodedCommand $Command)
     if ($LASTEXITCODE -ne 0) { throw "Il comando WSL ha restituito exit code $LASTEXITCODE." }
     return $output
 }
@@ -492,10 +544,14 @@ function Initialize-AzureContext {
         [Parameter(Mandatory)][string]$TenantId,
         [Parameter(Mandatory)][string]$SubscriptionId
     )
-    $currentTenant = & az account show --query tenantId -o tsv 2>$null
-    if ($LASTEXITCODE -ne 0 -or $currentTenant -ne $TenantId) {
-        Write-Host 'Apertura login Azure nel browser...' -ForegroundColor Cyan
-        Invoke-Az login --tenant $TenantId --allow-no-subscriptions -o none
+    # Senza sessione 'az account show' esce con codice 1: con $PSNativeCommandUseErrorActionPreference la chiamata diretta lancerebbe
+    # un'eccezione invece di far partire il login, quindi si passa da Invoke-AzNative che restituisce l'exit code.
+    $current = Invoke-AzNative -Arguments @('account', 'show', '--query', 'tenantId', '-o', 'tsv') -Quiet
+    $currentTenant = if ($current.ExitCode -eq 0) { $current.Text.Trim() } else { $null }
+    if ($current.ExitCode -ne 0 -or $currentTenant -ne $TenantId) {
+        # Device code: il login nel browser (selezione account) non si completa su una VM Windows Server/RDP e blocca lo step.
+        Write-Host 'Login Azure con device code: aprire la pagina indicata, inserire il codice e completare l''accesso.' -ForegroundColor Cyan
+        Invoke-Az login --use-device-code --tenant $TenantId --allow-no-subscriptions -o none
     }
     else {
         Write-Host 'Sessione Azure esistente valida per il tenant selezionato.' -ForegroundColor Green
@@ -508,8 +564,9 @@ function Register-AzureProviders {
     # La registrazione è idempotente: attende soltanto provider non Registered.
     param([Parameter(Mandatory)][string[]]$Providers)
     foreach ($provider in $Providers) {
-        $state = & az provider show --namespace $provider --query registrationState -o tsv
-        if ($LASTEXITCODE -ne 0) { throw "Impossibile leggere lo stato del provider $provider." }
+        $show = Invoke-AzNative -Arguments @('provider', 'show', '--namespace', $provider, '--query', 'registrationState', '-o', 'tsv') -Quiet
+        if ($show.ExitCode -ne 0) { throw "Impossibile leggere lo stato del provider ${provider}: $($show.Text)" }
+        $state = $show.Text.Trim()
         if ($state -ne 'Registered') { Invoke-Az provider register --namespace $provider --wait }
         else { Write-Host "$provider e' gia registrato." }
     }
@@ -628,6 +685,8 @@ function Register-ShipyardWslProviders {
     $providers = @('Microsoft.ExtendedLocation','Microsoft.Kubernetes','Microsoft.KubernetesConfiguration','Microsoft.IoTOperations','Microsoft.DeviceRegistry','Microsoft.SecretSyncController')
     foreach ($provider in $providers) {
         $q = ConvertTo-BashSingleQuoted $provider
-        Invoke-WslBash -Distro $distro -Command "state=`$(az provider show --namespace $q --query registrationState -o tsv); if [ \"`$state\" != Registered ]; then az provider register --namespace $q --wait; fi"
+        # Stringa tra apici singoli: in PowerShell \" non e' un escape e spezzava il comando in argomenti posizionali.
+        $command = 'state=$(az provider show --namespace ' + $q + ' --query registrationState -o tsv); if [ "$state" != Registered ]; then az provider register --namespace ' + $q + ' --wait; fi'
+        Invoke-WslBash -Distro $distro -Command $command
     }
 }

@@ -10,6 +10,18 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
+if ($IsWindows -or $env:OS -eq 'Windows_NT') {
+    # Un processo avviato prima di un'installazione (az, kubectl, k9s via winget/MSI) eredita il PATH vecchio e non vede gli strumenti nuovi,
+    # e chiudere l'app non basta se la lancia un terminale o VS Code gia' aperti. Si aggiungono le voci di sistema e utente mancanti.
+    $currentPathEntries = @($env:Path -split ';' | Where-Object { $_ })
+    foreach ($scope in 'Machine', 'User') {
+        foreach ($entry in @([Environment]::GetEnvironmentVariable('Path', $scope) -split ';' | Where-Object { $_ })) {
+            $expanded = [Environment]::ExpandEnvironmentVariables($entry)
+            if ($currentPathEntries -notcontains $expanded) { $env:Path += ";$expanded"; $currentPathEntries += $expanded }
+        }
+    }
+}
+
 function Get-ShipyardValue {
     # Legge il contratto console/script: prima ambiente, poi default; i valori
     # obbligatori mancanti producono un errore con indicazione operativa.

@@ -53,6 +53,12 @@ function Invoke-Step09 {
     $name = Get-ShipyardValue SHIPYARD_AIO_KEY_VAULT
     $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
     $region = Get-ShipyardValue SHIPYARD_REGION
+    # 'az keyvault create' fallisce se il vault esiste gia' ('already exists'): per poter ripetere lo step si controlla prima.
+    $existing = Invoke-AzNative -Arguments @('keyvault', 'show', '--name', $name, '--resource-group', $group, '--query', 'id', '--output', 'tsv') -Quiet
+    if ($existing.ExitCode -eq 0) {
+        Write-Host "Key Vault $name esiste gia' nel resource group ${group}: nessuna azione." -ForegroundColor Green
+        return
+    }
     Invoke-Az keyvault create --name $name --resource-group $group --location $region
 }
 
@@ -65,7 +71,9 @@ function Invoke-Step10 {
     Invoke-Az identity create --name $identity --resource-group $group --location $region
     $vaultId = Get-AzTsv @('keyvault', 'show', '-g', $group, '-n', $vault, '--query', 'id')
     $principalId = Get-AzTsv @('identity', 'show', '-g', $group, '-n', $identity, '--query', 'principalId')
-    Invoke-Az role assignment create --assignee $principalId --role Contributor --scope $vaultId
+    # Una managed identity appena creata non e' subito visibile in Graph: con --assignee az la cerca li' e fallisce
+    # ('Cannot find user or service principal in graph database'). Object id + tipo di principal saltano la ricerca.
+    Invoke-Az role assignment create --assignee-object-id $principalId --assignee-principal-type ServicePrincipal --role Contributor --scope $vaultId
 }
 
 function Invoke-Step11 {

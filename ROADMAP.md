@@ -3,7 +3,7 @@
 ## Completato
 
 - Desktop .NET 11 Blazor Hybrid in Windows Forms, Tailwind, UI massimizzata e console preservata.
-- Progetti isolati in `D:\Configurations\AzureIoTShipyard\projects`, ultimo progetto persistito.
+- Progetti isolati in `S:\projects`, ultimo progetto persistito.
 - Inventario locale per tipo delle risorse selezionate, riutilizzo esplicito in parametri compatibili e rimozione solo locale.
 - Esplorazione ARM paginata, VNet e subnet, controlli di host/status/loop per nextLink.
 - Guardie modifiche non salvate su navigazione, validazione obbligatori e snapshot conferma distruttiva.
@@ -221,3 +221,5 @@ Da collaudare sulla VM, in ordine:
 - Subnet allocate solo alla decisione: la VNet nasce senza subnet, `GatewaySubnet` e `AzureBastionSubnet` con i loro step, `services` e gli spare con la VM; step distruttivo per rimuovere le subnet vuote create in anticipo (aks, services, dns...). Non verificato su Azure.
 
 - IP pubblico per una VM esistente (operazione della procedura VM) e Azure Bastion Developer (SKU della procedura Network, senza IP pubblico e senza subnet). Non verificato su Azure: la disponibilita' di Bastion Developer nella region e il parametro `--sku Developer` della CLI vanno provati sulla VM Shipyard.
+
+- Procedura Kubernetes: elenco delle distribuzioni WSL (installate e installabili, predefinita Ubuntu-26.04) e step 01 che installa WSL se manca. Non verificato su una macchina reale (WSL non si prova sul PC di sviluppo). Il resource group di AIO è dedicato: codice `aioCode` (predefinito `aio`) nel nome, `thing26aiodevuks`, uguale in Kubernetes e AIO; il cluster Arc e l'istanza AIO restano nello stesso resource group. AKS Edge Essentials come secondo runtime non è in programma.

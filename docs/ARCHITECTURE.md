@@ -92,7 +92,7 @@ La configuration root viene risolta in quest'ordine:
 
 1. `--config-path`;
 2. `AZURE_IOT_SHIPYARD_CONFIG_PATH`;
-3. default Windows `D:\Configurations\AzureIoTShipyard`.
+3. default Windows `S:\`.
 
 ```text
 <configuration-root>/

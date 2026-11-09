@@ -477,7 +477,7 @@ Write-Output "__AZURE_IOT_SHIPYARD_JSON__$json"
             var expanded = service.ExpandSteps(procedure, procedure.Steps.Select(s => s.Id));
             Assert.Equal(procedure.Steps.Count, expanded.Count);
         }
-        var supported = new HashSet<string>(new[] { "azureTenant", "azureSubscription", "azureResourceGroup", "azureLocation", "azureAdrIotHubPreviewLocation", "azureVmSize", "azureVmImage", "azureIotHub", "azureDps", "azureDpsEnrollmentGroup", "azureManagedIdentity", "azureAioInstance", "azureAdrNamespace", "azureAdrNamespaceId", "configurationCertificate" }, StringComparer.OrdinalIgnoreCase);
+        var supported = new HashSet<string>(new[] { "azureTenant", "azureSubscription", "azureResourceGroup", "azureLocation", "azureAdrIotHubPreviewLocation", "azureVmSize", "azureVmImage", "wslDistribution", "azureIotHub", "azureDps", "azureDpsEnrollmentGroup", "azureManagedIdentity", "azureAioInstance", "azureAdrNamespace", "azureAdrNamespaceId", "configurationCertificate" }, StringComparer.OrdinalIgnoreCase);
         Assert.All(service.Procedures.SelectMany(p => p.Parameters).Where(p => p.Browse is not null), p => Assert.Contains(p.Browse!, supported));
     }
 

@@ -9,7 +9,7 @@ dotnet test src/AzureIoTShipyard.slnx
 
 Applicazione massimizzata, non un sito/server web. Richiede Windows, .NET 11 SDK/Desktop Runtime, Microsoft Edge WebView2 Runtime, PowerShell (preferibilmente 7), Az.Accounts e Azure CLI con estensione azure-iot per le procedure pertinenti. Tailwind v4 viene caricato da CDN: per lo stile è necessaria connettività Internet.
 
-Le configurazioni desktop sono in `D:\Configurations\AzureIoTShipyard`; ogni sessione vive in `projects/<nome>` e l'ultimo progetto viene ripristinato da `desktop-state.json`. Al primo avvio viene creato `default`. La console preesistente rimane disponibile; nessuna migrazione automatica delle vecchie configurazioni globali.
+Le configurazioni desktop sono in `S:\`; ogni sessione vive in `projects/<nome>` e l'ultimo progetto viene ripristinato da `desktop-state.json`. Al primo avvio viene creato `default`. La console preesistente rimane disponibile; nessuna migrazione automatica delle vecchie configurazioni globali.
 
 Il desktop carica tutte le procedure esistenti, con step, dipendenze, guida, parametri condizionali, browse/selezione, dry-run, log live, annullamento e conferma delle operazioni distruttive. Il selettore Esplora permette anche lookup di resource group, LAN/VNet, VM, certificati e risorse ARM della subscription. Gli export `.ps1` sono avviabili manualmente e richiedono i segreti senza incorporarli nel file.
 
@@ -57,17 +57,17 @@ dotnet run --project src/AzureIoTShipyard.Console -- --run azure-aio --all --gui
 Percorso configurazione consigliato:
 
 ```powershell
-dotnet run --project src/AzureIoTShipyard.Console -- --config-path D:\Configurations\AzureIoTShipyard
+dotnet run --project src/AzureIoTShipyard.Console -- --config-path S:\
 ```
 
-La precedenza e': `--config-path`, variabile `AZURE_IOT_SHIPYARD_CONFIG_PATH`, default Windows `D:\Configurations\AzureIoTShipyard`. Il repository non contiene tenant ID, subscription ID, object ID o nomi dell'ambiente reale.
+La precedenza e': `--config-path`, variabile `AZURE_IOT_SHIPYARD_CONFIG_PATH`, default Windows `S:\`. Il repository non contiene tenant ID, subscription ID, object ID o nomi dell'ambiente reale.
 
 Certificati, CSR, risposte DPS e chiavi private vengono creati sotto `certificates/<device-id>/<timestamp>/` nel medesimo percorso esterno. Il selettore dei certificati cerca `.cer`, `.crt`, `.pem`, `.pfx` e `.p12` in questo catalogo.
 
 Setup iniziale consigliato:
 
 ```powershell
-./scripts/Initialize-AzureIoTShipyard.ps1 -ConfigPath D:\Configurations\AzureIoTShipyard -InstallAzAccounts
+./scripts/Initialize-AzureIoTShipyard.ps1 -ConfigPath S:\ -InstallAzAccounts
 ```
 
 ## Documentazione
@@ -107,7 +107,7 @@ Il flusso AIO e' pensato per essere portato sulla VM target in una cartella auto
 ./scripts/Publish-AioWindowsPackage.ps1
 ```
 
-Il comando produce `artifacts/azure-aio-windows/` e il relativo `.zip`, con eseguibile self-contained, launcher e sola procedura AIO. Copiare lo zip sulla VM Windows, estrarlo e avviare `Start-AzureIoTShipyard.cmd --config-path D:\Configurations\AzureIoTShipyard`. Linux nativo e' pianificato nella ROADMAP.
+Il comando produce `artifacts/azure-aio-windows/` e il relativo `.zip`, con eseguibile self-contained, launcher e sola procedura AIO. Copiare lo zip sulla VM Windows, estrarlo e avviare `Start-AzureIoTShipyard.cmd --config-path S:\`. Linux nativo e' pianificato nella ROADMAP.
 
 ## Sicurezza
 
@@ -117,4 +117,4 @@ Il comando produce `artifacts/azure-aio-windows/` e il relativo `.zip`, con eseg
 - Tenant, subscription e altre selezioni operative vengono scritte soltanto nel percorso di configurazione esterno.
 - La UI esegue il login Azure e mostra tenant/subscription con nome e ID; l'ID serve all'esecuzione ma non entra nel repository.
 - Gli script non devono contenere password, shared key o identificativi ambientali hard-coded: usare configuration root, variabili di processo o un secret store.
-- Il materiale legacy recuperato viene archiviato sotto `D:\Configurations\AzureIoTShipyard\recovered` e non fa parte del catalogo o del repository.
+- Il materiale legacy recuperato viene archiviato sotto `S:\recovered` e non fa parte del catalogo o del repository.

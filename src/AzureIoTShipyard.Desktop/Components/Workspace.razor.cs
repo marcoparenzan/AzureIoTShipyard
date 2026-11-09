@@ -531,7 +531,7 @@ void CreateProject()
     // By default a browse is narrowed to the form's resourceGroup; projects spanning several resource groups can widen it.
     bool browseAllGroups;
     bool CanWidenBrowse => browseParameter is not null && !IsExplorer && Value("resourceGroup").Length > 0
-        && browseParameter.Browse is not (null or "azureTenant" or "azureSubscription" or "azureResourceGroup" or "azureLocation" or "azureAdrIotHubPreviewLocation" or "azureSubnet" or "azureVmSize" or "azureVmImage" or "configurationCertificate" or "azureDpsEnrollmentGroup");
+        && browseParameter.Browse is not (null or "azureTenant" or "azureSubscription" or "azureResourceGroup" or "azureLocation" or "azureAdrIotHubPreviewLocation" or "azureSubnet" or "azureVmSize" or "azureVmImage" or "wslDistribution" or "configurationCertificate" or "azureDpsEnrollmentGroup");
     async Task ToggleBrowseAllGroups() { if (Locked || browseParameter is null) return; var p = browseParameter; browseAllGroups = !browseAllGroups; await Browse(p); }
     void CloseBrowse() { browseParameter = null; choices = []; browseAllGroups = false; }
     void Pick(ResourceChoice choice)

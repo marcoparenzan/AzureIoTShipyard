@@ -96,9 +96,17 @@
       "environmentVariable": "SHIPYARD_WSL_DISTRO"
     },
     {
+      "id": "aioCode",
+      "label": "Codice AIO",
+      "description": "Il resource group di AIO e' dedicato (cluster Arc e istanza AIO): questo codice, predefinito 'aio', ne compone il nome <progetto><codice><ambiente><region> e il tag code. Vuoto = nome senza codice.",
+      "environmentVariable": "SHIPYARD_AIO_CODE",
+      "default": "aio",
+      "required": false
+    },
+    {
       "id": "resourceGroup",
-      "label": "Resource group AIO (esistente o nuovo)",
-      "description": "Contenitore delle risorse Arc e AIO. Selezionare un resource group esistente con Sfoglia oppure digitare un nome nuovo: viene creato se non esiste (richiede una region).",
+      "label": "Resource group AIO dedicato (esistente o nuovo)",
+      "description": "Contenitore dedicato del cluster Arc e di AIO, distinto da quello dell'IoT Hub. Vuoto = nome composto <progetto><codice AIO><ambiente><region>. Selezionare un resource group esistente con Sfoglia oppure digitarne uno nuovo: viene creato se non esiste.",
       "environmentVariable": "SHIPYARD_AIO_RESOURCE_GROUP",
       "browse": "azureResourceGroup"
     },
@@ -208,6 +216,7 @@
       "parameters": [
         "wslDistro",
         "storageAccount",
+        "aioCode",
         "resourceGroup",
         "region"
       ],
@@ -225,6 +234,7 @@
       "parameters": [
         "wslDistro",
         "keyVault",
+        "aioCode",
         "resourceGroup",
         "region"
       ],
@@ -246,6 +256,7 @@
         "wslDistro",
         "secretsIdentity",
         "keyVault",
+        "aioCode",
         "resourceGroup",
         "region"
       ],
@@ -263,6 +274,7 @@
       "parameters": [
         "wslDistro",
         "opsIdentity",
+        "aioCode",
         "resourceGroup",
         "region"
       ],
@@ -285,6 +297,7 @@
         "subscriptionId",
         "schemaRegistry",
         "storageAccount",
+        "aioCode",
         "resourceGroup",
         "projectName"
       ],
@@ -303,6 +316,7 @@
         "wslDistro",
         "subscriptionId",
         "clusterName",
+        "aioCode",
         "resourceGroup"
       ],
       "arguments": [
@@ -324,6 +338,7 @@
         "wslDistro",
         "subscriptionId",
         "clusterName",
+        "aioCode",
         "resourceGroup",
         "schemaRegistry",
         "customLocation",
@@ -344,6 +359,7 @@
       "script": "procedure.ps1",
       "parameters": [
         "wslDistro",
+        "aioCode",
         "resourceGroup",
         "instanceName",
         "keyVault",
@@ -365,6 +381,7 @@
       "script": "procedure.ps1",
       "parameters": [
         "wslDistro",
+        "aioCode",
         "resourceGroup",
         "instanceName",
         "opsIdentity"

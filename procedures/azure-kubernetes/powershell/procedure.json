@@ -33,8 +33,10 @@
     {
       "id": "wslDistro",
       "label": "Distribuzione WSL",
-      "description": "Distribuzione Linux della VM Windows che ospitera k3s; esempio: Ubuntu-24.04.",
-      "environmentVariable": "SHIPYARD_WSL_DISTRO"
+      "description": "Distribuzione Linux della VM Windows che ospitera k3s. Sfoglia elenca quelle installate e quelle installabili (wsl --list): se WSL non e installato lo step 01 lo installa insieme alla distribuzione (serve un riavvio). Predefinita: Ubuntu-26.04.",
+      "environmentVariable": "SHIPYARD_WSL_DISTRO",
+      "browse": "wslDistribution",
+      "default": "Ubuntu-26.04"
     },
     {
       "id": "tenantId",
@@ -89,9 +91,17 @@
       }
     },
     {
+      "id": "aioCode",
+      "label": "Codice AIO",
+      "description": "Il resource group di AIO e' dedicato (cluster Arc e istanza AIO): questo codice, predefinito 'aio', ne compone il nome <progetto><codice><ambiente><region> e il tag code. Vuoto = nome senza codice.",
+      "environmentVariable": "SHIPYARD_AIO_CODE",
+      "default": "aio",
+      "required": false
+    },
+    {
       "id": "resourceGroup",
-      "label": "Resource group AIO (esistente o nuovo)",
-      "description": "Contenitore delle risorse Arc e AIO. Selezionare un resource group esistente con Sfoglia oppure digitare un nome nuovo: viene creato se non esiste (richiede una region).",
+      "label": "Resource group AIO dedicato (esistente o nuovo)",
+      "description": "Contenitore dedicato del cluster Arc e di AIO, distinto da quello dell'IoT Hub. Vuoto = nome composto <progetto><codice AIO><ambiente><region>. Selezionare un resource group esistente con Sfoglia oppure digitarne uno nuovo: viene creato se non esiste.",
       "environmentVariable": "SHIPYARD_AIO_RESOURCE_GROUP",
       "browse": "azureResourceGroup"
     },
@@ -105,8 +115,8 @@
   "steps": [
     {
       "id": "01",
-      "name": "Distribuzione WSL",
-      "description": "Prepara sulla VM Windows l'ambiente Linux che ospitera' k3s e AIO.",
+      "name": "WSL e distribuzione",
+      "description": "Verifica WSL e la distribuzione scelta: se WSL manca lo installa (richiede amministratore e un riavvio), se manca solo la distribuzione la installa, se c'e gia non fa nulla.",
       "expectedResult": "La distribuzione WSL compare tra quelle installate ed e' avviabile.",
       "tips": [
         "Al primo avvio Windows puo' chiedere la creazione dell'utente Linux.",
@@ -193,6 +203,7 @@
       "script": "procedure.ps1",
       "parameters": [
         "wslDistro",
+        "aioCode",
         "resourceGroup",
         "region",
         "projectName",
@@ -216,6 +227,7 @@
       "parameters": [
         "wslDistro",
         "clusterName",
+        "aioCode",
         "resourceGroup",
         "region"
       ],

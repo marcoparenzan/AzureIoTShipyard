@@ -15,11 +15,29 @@ param(
 $env:SHIPYARD_STEP_ID = $StepId
 . (Join-Path $PSScriptRoot '..\..\_shared\powershell\Shipyard.Common.ps1')
 
+function Get-WslInstalledDistros {
+    # wsl.exe scrive in UTF-16 (o UTF-8 con WSL_UTF8=1): si prova con WSL_UTF8 e si ripuliscono i NUL se serve. $null se WSL non risponde.
+    $env:WSL_UTF8 = '1'
+    try { $text = (& wsl --list --quiet 2>&1) -join "`n" } catch { return $null }
+    if ($LASTEXITCODE -ne 0) { return $null }
+    return @(($text -replace "`0", '') -split "[`r`n]+" | ForEach-Object { $_.Trim() } | Where-Object { $_ -and $_ -notlike 'docker-desktop*' })
+}
+
 function Invoke-Step01 {
-    # Installa/inizializza la distribuzione WSL che ospiterà il nodo Kubernetes.
+    # WSL e distribuzione che ospitera' il nodo Kubernetes: installa quello che manca, non tocca quello che c'e'.
     $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
+    $installed = Get-WslInstalledDistros
+    if ($null -ne $installed -and $installed -contains $distro) {
+        Write-Host "La distribuzione $distro e' gia' installata: nessuna azione." -ForegroundColor Green
+        return
+    }
+    if ($null -eq $installed) { Write-Host 'WSL non risulta installato (o non risponde): lo installo insieme alla distribuzione. Servono i privilegi di amministratore.' -ForegroundColor Yellow }
+    else { Write-Host "WSL e' presente ma la distribuzione $distro manca: la installo." -ForegroundColor Cyan }
     & wsl --install $distro
-    if ($LASTEXITCODE -ne 0) { throw "Installazione WSL fallita: $LASTEXITCODE" }
+    if ($LASTEXITCODE -ne 0) { throw "Installazione WSL fallita: $LASTEXITCODE. Verificare di aver avviato l'applicazione come amministratore e che il nome '$distro' sia tra quelli di 'wsl --list --online'." }
+    if ($null -eq $installed) {
+        throw "WSL e la distribuzione $distro sono stati installati: riavviare Windows, completare la prima apertura della distribuzione (utente e password) e rieseguire gli step."
+    }
 }
 
 function Invoke-Step02 {
@@ -46,7 +64,7 @@ function Invoke-Step06 {
     $region = Get-ShipyardValue SHIPYARD_REGION
     $project = Get-ShipyardValue SHIPYARD_PROJECT_NAME
     $environment = Get-ShipyardEnvironmentName
-    $tags = Get-ShipyardTags $project $environment $region
+    $tags = Get-ShipyardTags $project $environment $region '' (Get-ShipyardValue SHIPYARD_AIO_CODE -Optional)
     Invoke-WslAz -Distro $distro group create --name $group --location $region --tags @tags
 }
 

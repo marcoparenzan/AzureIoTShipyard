@@ -51,6 +51,36 @@ public sealed partial class DesktopService
                 return files.OrderBy(f => f.Label, StringComparer.OrdinalIgnoreCase).ToArray();
             }
 
+            if (source == "wsldistribution")
+            {
+                // Local only: wsl.exe lists the installed distributions and the installable ones; no Azure login is involved.
+                async Task<(bool Ok, string Text)> Wsl(params string[] args)
+                {
+                    if (!OperatingSystem.IsWindows()) return (false, "");
+                    try
+                    {
+                        var info = NewProcess(FindExecutable(["wsl.exe"]));
+                        info.StandardOutputEncoding = null; info.StandardErrorEncoding = null;
+                        info.Environment["WSL_UTF8"] = "1";
+                        foreach (var arg in args) info.ArgumentList.Add(arg);
+                        using var process = Process.Start(info)!;
+                        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                        using var buffer = new MemoryStream();
+                        try { await process.StandardOutput.BaseStream.CopyToAsync(buffer, timeout.Token); await process.WaitForExitAsync(timeout.Token); }
+                        catch (OperationCanceledException) { try { process.Kill(true); } catch { } token.ThrowIfCancellationRequested(); return (false, ""); }
+                        return (process.ExitCode == 0, WslDistributions.Decode(buffer.ToArray()));
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception e) { output.Write("wsl.exe non disponibile: " + e.Message); return (false, ""); }
+                }
+                var installed = await Wsl("--list", "--quiet");
+                var online = await Wsl("--list", "--online");
+                var distributions = WslDistributions.Build(installed.Ok ? installed.Text : "", online.Ok ? online.Text : "", installed.Ok || online.Ok);
+                output.Write($"Distribuzioni WSL: {distributions.Count}" + (installed.Ok || online.Ok ? "" : " (WSL non risponde: elenco predefinito, WSL verrà installato con la distribuzione)"));
+                return distributions;
+            }
+
             if (!ResourceTypes.ContainsKey(source) && source is not ("azuretenant" or "azuresubscription" or "azureresourcegroup" or "azurelocation" or "azureadriothubpreviewlocation" or "azuredpsenrollmentgroup" or "azuresubnet" or "azuretagged" or "azurevmsize" or "azurevmimage"))
                 throw new InvalidDataException($"Sorgente browse non supportata: {kind}");
             // Validate prerequisites before starting any login process.

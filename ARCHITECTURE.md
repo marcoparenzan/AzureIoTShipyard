@@ -10,7 +10,7 @@ Ogni progetto ha settings.json, logs, certificates, scripts e resources suddivis
 
 Esecuzione con ArgumentList, variabili ambiente e snapshot del progetto; stop al primo errore. La cancellazione termina l'albero processi locale, non annulla operazioni già accettate da Azure. I segreti noti vengono redatti nei log del backend; transcript autonomi degli script e output trasformati richiedono attenzione. L'export non incorpora segreti e conserva i percorsi degli script installati, quindi non è un pacchetto autonomo trasferibile senza procedure.
 
-I test Azure sono simulati: non creano risorse o verificano permessi reali. La console può usare lo stesso progetto con `--config-path D:\Configurations\AzureIoTShipyard\projects\<nome>`.
+I test Azure sono simulati: non creano risorse o verificano permessi reali. La console può usare lo stesso progetto con `--config-path S:\projects\<nome>`.
 
 ## Operazioni (manifest)
 

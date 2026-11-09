@@ -26,7 +26,7 @@ Per il modello complessivo vedere [Architettura](docs/ARCHITECTURE.md). Il fluss
 Avviare dalla root del repository:
 
 ```powershell
-dotnet run --project src/AzureIoTShipyard.Console -- --config-path D:\Configurations\AzureIoTShipyard
+dotnet run --project src/AzureIoTShipyard.Console -- --config-path S:\
 ```
 
 Il pannello sinistro elenca le procedure, quello destro tecnologia e numero di step. Dopo la selezione si puo' eseguire un singolo step oppure tutti gli step non opzionali. Gli ultimi parametri salvati nella configuration root diventano i default della sessione successiva e vengono inoltrati agli script come variabili d'ambiente solo per il processo figlio.
@@ -47,17 +47,17 @@ Esempi:
 
 ```powershell
 # Catalogo
-dotnet run --project src/AzureIoTShipyard.Console -- --config-path D:\Configurations\AzureIoTShipyard --list
+dotnet run --project src/AzureIoTShipyard.Console -- --config-path S:\ --list
 
 # Un solo step con parametri sostituiti
 dotnet run --project src/AzureIoTShipyard.Console -- `
-  --config-path D:\Configurations\AzureIoTShipyard `
+  --config-path S:\ `
   --run azure-iot-hub-device --step 02 `
   --set hubName=my-hub --set resourceGroup=my-rg --set deviceId=device-001
 
 # Tutto il flusso ADR, senza esecuzione
 dotnet run --project src/AzureIoTShipyard.Console -- `
-  --config-path D:\Configurations\AzureIoTShipyard `
+  --config-path S:\ `
   --run azure-iot-adr --all --dry-run --non-interactive
 ```
 
@@ -71,14 +71,14 @@ Tutti i valori operativi sono salvati in `settings.json` sotto la configuration 
 
 1. parametro `--config-path`;
 2. variabile ambiente `AZURE_IOT_SHIPYARD_CONFIG_PATH`;
-3. `D:\Configurations\AzureIoTShipyard` su Windows.
+3. `S:\` su Windows.
 
 Esempio permanente:
 
 ```powershell
 [Environment]::SetEnvironmentVariable(
   'AZURE_IOT_SHIPYARD_CONFIG_PATH',
-  'D:\Configurations\AzureIoTShipyard',
+  'S:\',
   'User')
 ```
 
@@ -162,7 +162,7 @@ Preparazione consigliata:
 
 ```powershell
 ./scripts/Initialize-AzureIoTShipyard.ps1 `
-  -ConfigPath D:\Configurations\AzureIoTShipyard `
+  -ConfigPath S:\ `
   -InstallAzAccounts `
   -PersistEnvironment
 ```
@@ -211,7 +211,7 @@ La destinazione deve non esistere, per evitare sovrascritture involontarie. Per 
 ./scripts/Publish-AioWindowsPackage.ps1 -OutputPath D:\drop\aio-vm -NoArchive
 ```
 
-Sulla VM estrarre l'archivio ed eseguire `Start-AzureIoTShipyard.cmd --config-path D:\Configurations\AzureIoTShipyard` come amministratore. Lo step 1 installa/inizializza la distribuzione WSL; la prima apertura puo' chiedere username e password Linux. Gli step che usano `sudo` richiedono una sessione interattiva o una policy sudo adeguata all'ambiente.
+Sulla VM estrarre l'archivio ed eseguire `Start-AzureIoTShipyard.cmd --config-path S:\` come amministratore. Lo step 1 installa/inizializza la distribuzione WSL; la prima apertura puo' chiedere username e password Linux. Gli step che usano `sudo` richiedono una sessione interattiva o una policy sudo adeguata all'ambiente.
 
 ## Aggiungere una tecnologia
 

@@ -2,12 +2,12 @@
 .SYNOPSIS
     Prepara PowerShell e il percorso di configurazione per Azure IoT Shipyard.
 .EXAMPLE
-    ./scripts/Initialize-AzureIoTShipyard.ps1 -ConfigPath D:\Configurations\AzureIoTShipyard -InstallAzAccounts -PersistEnvironment
+    ./scripts/Initialize-AzureIoTShipyard.ps1 -ConfigPath S:\ -InstallAzAccounts -PersistEnvironment
 #>
 param(
     [string]$ConfigPath = $(
         if ($env:AZURE_IOT_SHIPYARD_CONFIG_PATH) { $env:AZURE_IOT_SHIPYARD_CONFIG_PATH }
-        elseif ($IsWindows -or $env:OS -eq 'Windows_NT') { 'D:\Configurations\AzureIoTShipyard' }
+        elseif ($IsWindows -or $env:OS -eq 'Windows_NT') { 'S:\' }
         else { Join-Path $HOME '.config/AzureIoTShipyard' }
     ),
     [switch]$InstallAzAccounts,

@@ -35,7 +35,9 @@ public static class ResourceNaming
         // Resource groups hold several kinds of resources: the proposed name never carries a resource role (hub, adr, aio...). The user can still add a module.
         ["azure-iot-adr:resourceGroup"] = new("adr", AllowModule: false),
         ["azure-iot-hub:resourceGroup"] = new("hub", AllowModule: false),
-        ["azure-aio:resourceGroup"] = new("aio", AllowModule: false),
+        // The AIO resource group is dedicated (cluster Arc and AIO instance): its code (aioCode, "aio" by default) names it, like vnetCode and vmCode.
+        ["azure-aio:resourceGroup"] = new("aio", AllowModule: false, CodeParameter: "aioCode"),
+        ["azure-kubernetes:resourceGroup"] = new("aio", AllowModule: false, CodeParameter: "aioCode"),
         ["azure-resource-group:resourceGroup"] = new("rg", AllowModule: false),
         ["adrResourceGroup"] = new("adr", AllowModule: false),
         ["networkResourceGroup"] = new("network", AllowModule: false, CodeParameter: "vnetCode"),

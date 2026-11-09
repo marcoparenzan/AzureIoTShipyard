@@ -141,6 +141,9 @@ public sealed class ResourceNamingTests
         Assert.Equal("thing26web01nicdevuks", ResourceNaming.Suggest("azure-vm", "nicName", Coded("web01")));
         Assert.Equal("thing26web01pipdevuks", ResourceNaming.Suggest("azure-vm", "publicIpName", Coded("web01")));
         Assert.Equal("thing26vnetdevuks", ResourceNaming.Suggest("azure-network-foundation", "vnetName", Coded("vnet"))); // the default code equals the role
+        // The dedicated AIO resource group: Kubernetes and AIO propose the same name from the same code.
+        Assert.Equal("thing26aiodevuks", ResourceNaming.Suggest("azure-kubernetes", "resourceGroup", Coded("aio")));
+        Assert.Equal("thing26aiodevuks", ResourceNaming.Suggest("azure-aio", "resourceGroup", Coded("aio")));
         // Inside the default VNet the VPN and Bastion names carry no code; another code is kept.
         Assert.Equal("thing26vpnpipdevuks", ResourceNaming.Suggest("azure-network-foundation", "vpnPublicIpName", Coded("vnet")));
         Assert.Equal("thing26vnetdevuks", ResourceNaming.Suggest("azure-network-foundation", "networkResourceGroup", Coded("vnet")));

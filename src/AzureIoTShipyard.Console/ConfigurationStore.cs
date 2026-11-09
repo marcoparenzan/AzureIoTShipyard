@@ -141,9 +141,12 @@ public sealed class ConfigurationStore
         if (!string.IsNullOrWhiteSpace(commandLinePath)) return commandLinePath;
         var environmentPath = Environment.GetEnvironmentVariable(EnvironmentVariable);
         if (!string.IsNullOrWhiteSpace(environmentPath)) return environmentPath;
-        return OperatingSystem.IsWindows()
-            ? @"D:\Configurations\AzureIoTShipyard"
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "AzureIoTShipyard");
+        // Windows: the S:\ drive when present; otherwise (and elsewhere) the per-user profile.
+        return OperatingSystem.IsWindows() && Directory.Exists(@"S:\")
+            ? @"S:\"
+            : OperatingSystem.IsWindows()
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AzureIoTShipyard")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "AzureIoTShipyard");
     }
 
     private ConfigurationDocument Read()

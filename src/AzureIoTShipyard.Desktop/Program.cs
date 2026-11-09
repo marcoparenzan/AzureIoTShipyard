@@ -11,10 +11,10 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         try
         {
-            // Same precedence as the console: env var, then D:\Configurations\AzureIoTShipyard, then the per-user profile if D: is missing.
+            // Same precedence as the console: env var, then S:\, then the per-user profile if S: is missing.
             var configRoot = Environment.GetEnvironmentVariable("AZURE_IOT_SHIPYARD_CONFIG_PATH");
             if (string.IsNullOrWhiteSpace(configRoot))
-                configRoot = Directory.Exists(@"D:\") ? @"D:\Configurations\AzureIoTShipyard"
+                configRoot = Directory.Exists(@"S:\") ? @"S:\"
                     : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AzureIoTShipyard");
             var services = new ServiceCollection();
             services.AddLogging();

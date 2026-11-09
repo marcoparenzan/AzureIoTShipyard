@@ -305,6 +305,24 @@ public sealed class WorkspaceBehaviorTests : TestContext
     }
 
     [Fact]
+    public void TheWslDistributionIsPickedFromTheListWithoutAnAzureResourceGroupFilter()
+    {
+        var procedure = service.Catalog[0];
+        procedure.Parameters.Add(new ProcedureParameter { Id = "wslDistro", Label = "Distribuzione WSL", EnvironmentVariable = "WSL", Browse = "wslDistribution", Default = "Ubuntu-26.04" });
+        procedure.Parameters.Add(new ProcedureParameter { Id = "resourceGroup", Label = "Resource group", EnvironmentVariable = "RG", Required = false });
+        procedure.Steps[0].Parameters.AddRange(["wslDistro", "resourceGroup"]);
+        service.BrowseByKind["wslDistribution"] = [new("Ubuntu-24.04", "Ubuntu-24.04", "installata"), new("Ubuntu-26.04", "Ubuntu-26.04", "Ubuntu 26.04 LTS · da installare")];
+        var view = Render();
+        Assert.Equal("Ubuntu-26.04", Value(view, "Distribuzione WSL")); // the default
+        Field(view, "Resource group").Change("some-rg");
+        view.Find("[aria-label=\"Distribuzione WSL\"]").ParentElement!.QuerySelector("button")!.Click();
+        view.WaitForAssertion(() => Assert.Equal("wslDistribution", service.BrowseKind));
+        Assert.DoesNotContain("Cerca in tutti i resource group", view.Markup); // a local list, not a resource of a group
+        view.FindAll("article button").Single(b => b.TextContent.Contains("Ubuntu-24.04")).Click();
+        Assert.Equal("Ubuntu-24.04", Value(view, "Distribuzione WSL"));
+    }
+
+    [Fact]
     public void TheSubnetNameIsProposedFromTheChosenSpace()
     {
         var procedure = service.Catalog[0];

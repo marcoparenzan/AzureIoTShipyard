@@ -5,7 +5,7 @@
   "technology": "powershell",
   "order": 20,
   "preamble": ["01"],
-  "operations": [{"id":"create","name":"Crea namespace ADR","description":"Seleziona o crea il resource group e crea il namespace ADR. Root CA, Issuing CA e policy si creano con la procedura Certificati.","actions":["02","03"],"destructive":false},{"id":"verify","name":"Verifica namespace","description":"Controlla namespace, CA e policy esistenti.","actions":["05"],"destructive":false}],
+  "operations": [{"id":"create","name":"Crea namespace ADR","description":"Seleziona o crea il resource group, crea il namespace ADR e, nello stesso resource group, storage ADLS Gen2 e schema registry. Root CA, Issuing CA e policy si creano con la procedura Certificati.","actions":["02","03","06","07"],"destructive":false},{"id":"verify","name":"Verifica namespace","description":"Controlla namespace, CA e policy esistenti.","actions":["05"],"destructive":false}],
   "documentation": "../README.md",
   "parameters": [
     {
@@ -62,6 +62,18 @@
       "label": "Namespace ADR",
       "description": "Confine logico di device e asset; usare un nome univoco e stabile.",
       "environmentVariable": "SHIPYARD_ADR_NAMESPACE_NAME"
+    },
+    {
+      "id": "storageAccount",
+      "label": "Storage account (nome globale)",
+      "description": "Nome globalmente univoco, 3-24 caratteri minuscoli e numeri, usato dallo schema registry. Vive nel resource group ADR.",
+      "environmentVariable": "SHIPYARD_ADR_STORAGE_ACCOUNT"
+    },
+    {
+      "id": "schemaRegistry",
+      "label": "Schema registry",
+      "description": "Registro dei contratti dati industriali collegato allo storage ADLS Gen2. Vive nel resource group ADR, accanto al namespace ADR; la procedura AIO lo usa nello step Istanza.",
+      "environmentVariable": "SHIPYARD_ADR_SCHEMA_REGISTRY"
     },
     {
       "id": "rootCaName",
@@ -192,6 +204,45 @@
       "arguments": [
         "-StepId",
         "05"
+      ]
+    },
+    {
+      "id": "06",
+      "name": "Storage account",
+      "description": "Crea lo storage gerarchico (ADLS Gen2) usato dallo schema registry, nello stesso resource group del namespace ADR.",
+      "expectedResult": "Esiste uno storage account StorageV2 con hierarchical namespace attivo nel resource group ADR.",
+      "script": "procedure.ps1",
+      "parameters": [
+        "subscriptionId",
+        "region",
+        "resourceGroup",
+        "storageAccount"
+      ],
+      "arguments": [
+        "-StepId",
+        "06"
+      ]
+    },
+    {
+      "id": "07",
+      "name": "Schema registry",
+      "description": "Installa l'estensione azure-iot-ops (serve Azure CLI a 64 bit) e crea il registro degli schemi dati nel resource group ADR, collegato allo storage dello step 06.",
+      "expectedResult": "Lo schema registry esiste nel resource group ADR e usa lo storage account selezionato.",
+      "tips": [
+        "Gli schemi rendono esplicito il contratto dei dati industriali scambiati.",
+        "Lo step 14 della procedura Azure AIO collega questo registro all'istanza."
+      ],
+      "script": "procedure.ps1",
+      "parameters": [
+        "subscriptionId",
+        "projectName",
+        "resourceGroup",
+        "storageAccount",
+        "schemaRegistry"
+      ],
+      "arguments": [
+        "-StepId",
+        "07"
       ]
     }
   ]

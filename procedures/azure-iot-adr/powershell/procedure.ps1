@@ -7,7 +7,7 @@
 #>
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('01', '02', '03', '04', '05')]
+    [ValidateSet('01', '02', '03', '04', '05', '06', '07')]
     [string]$StepId
 )
 
@@ -174,6 +174,44 @@ function Invoke-Step05 {
     Invoke-Az iot adr ns ca policy show --name $policyName --ca-name $issuingCaName --namespace $namespaceName --resource-group $resourceGroup
 }
 
+function Invoke-Step06 {
+    # Storage ADLS Gen2 (hierarchical namespace) per lo schema registry, nello stesso resource group del namespace ADR.
+    $name = Get-ShipyardValue SHIPYARD_ADR_STORAGE_ACCOUNT
+    $resourceGroup = Get-ShipyardValue SHIPYARD_ADR_RESOURCE_GROUP
+    $region = Get-ShipyardValue SHIPYARD_REGION
+    $existing = Invoke-AzNative -Arguments @('storage', 'account', 'show', '--name', $name, '--resource-group', $resourceGroup, '--query', 'id', '--output', 'tsv') -Quiet
+    if ($existing.ExitCode -eq 0) {
+        Write-Host "Storage account $name esiste gia' nel resource group ${resourceGroup}: nessuna azione." -ForegroundColor Green
+        return
+    }
+    Invoke-Az storage account create --name $name --resource-group $resourceGroup --location $region --sku Standard_LRS --kind StorageV2 --hns true
+}
+
+function Invoke-Step07 {
+    # Schema registry nel resource group ADR, collegato allo storage dello step 06. Il comando sta nell'estensione azure-iot-ops.
+    $subscriptionId = Get-ShipyardValue SHIPYARD_SUBSCRIPTION_ID
+    $resourceGroup = Get-ShipyardValue SHIPYARD_ADR_RESOURCE_GROUP
+    $registry = Get-ShipyardValue SHIPYARD_ADR_SCHEMA_REGISTRY
+    $storage = Get-ShipyardValue SHIPYARD_ADR_STORAGE_ACCOUNT
+    $project = Get-ShipyardValue SHIPYARD_PROJECT_NAME
+
+    # L'estensione dipende da pacchetti senza wheel per il Python a 32 bit della CLI x86: meglio un messaggio chiaro prima di arrivarci.
+    $azPath = (Get-Command az -ErrorAction SilentlyContinue).Source
+    if ($azPath -and $azPath -like '*Program Files (x86)*' -and [Environment]::Is64BitOperatingSystem) {
+        throw "Azure CLI installata e' la versione a 32 bit ($azPath): l'estensione azure-iot-ops non si installa. Sostituirla con quella a 64 bit: winget uninstall --id Microsoft.AzureCLI -e; winget install --id Microsoft.AzureCLI -e --architecture x64. Poi riaprire l'applicazione."
+    }
+    Invoke-Az extension add --upgrade --name azure-iot-ops --yes
+
+    $existing = Invoke-AzNative -Arguments @('resource', 'show', '-g', $resourceGroup, '-n', $registry, '--resource-type', 'Microsoft.DeviceRegistry/schemaRegistries', '--query', 'id', '--output', 'tsv') -Quiet
+    if ($existing.ExitCode -eq 0) {
+        Write-Host "Schema registry $registry esiste gia' nel resource group ${resourceGroup}: nessuna azione." -ForegroundColor Green
+        return
+    }
+    $storageId = (Invoke-AzNative -Arguments @('storage', 'account', 'show', '-g', $resourceGroup, '-n', $storage, '--query', 'id', '--output', 'tsv') -Quiet).Text.Trim()
+    if ([string]::IsNullOrWhiteSpace($storageId)) { throw "Storage account $storage non trovato nel resource group ${resourceGroup}: eseguire prima lo step 06." }
+    Invoke-Az iot ops schema registry create --subscription $subscriptionId -g $resourceGroup -n $registry --registry-namespace $project --sa-resource-id $storageId --sa-container schemaregistry
+}
+
 switch ($StepId) {
     # Dispatcher esplicito: ValidateSet impedisce step non dichiarati.
     '01' { Invoke-Step01 }
@@ -181,4 +219,6 @@ switch ($StepId) {
     '03' { Invoke-Step03 }
     '04' { Invoke-Step04 }
     '05' { Invoke-Step05 }
+    '06' { Invoke-Step06 }
+    '07' { Invoke-Step07 }
 }

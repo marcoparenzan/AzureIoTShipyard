@@ -2,12 +2,12 @@
 .SYNOPSIS
     Installa e configura Azure IoT Operations da una VM Windows.
 .DESCRIPTION
-    Tutti gli step (01 accesso, 08-12 risorse di supporto, 13-16 istanza) usano az di Windows e non richiedono WSL: il resource group,
+    Tutti gli step (01 accesso, 09-11 risorse di supporto, 13-16 istanza) usano az di Windows e non richiedono WSL: il resource group,
     il cluster e la risorsa Arc/AIO devono gia' esistere (procedura Azure Kubernetes).
 #>
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('01', '08', '09', '10', '11', '12', '13', '14', '15', '16')]
+    [ValidateSet('01', '09', '10', '11', '13', '14', '15', '16')]
     [string]$StepId
 )
 
@@ -33,14 +33,6 @@ function Invoke-Step01 {
         throw "Azure CLI installata e' la versione a 32 bit ($azPath): l'estensione azure-iot-ops non si installa. Sostituirla con quella a 64 bit: winget uninstall --id Microsoft.AzureCLI -e; winget install --id Microsoft.AzureCLI -e --architecture x64. Poi riaprire l'applicazione."
     }
     Invoke-Az extension add --upgrade --name azure-iot-ops --yes
-}
-
-function Invoke-Step08 {
-    # Prepara ADLS Gen2 per lo schema registry, inclusa la gerarchia namespace. Sta nel resource group ADR, insieme al registro.
-    $name = Get-ShipyardValue SHIPYARD_AIO_STORAGE_ACCOUNT
-    $group = Get-ShipyardValue SHIPYARD_ADR_RESOURCE_GROUP
-    $region = Get-ShipyardValue SHIPYARD_REGION
-    Invoke-Az storage account create --name $name --resource-group $group --location $region --sku Standard_LRS --kind StorageV2 --hns true
 }
 
 function Invoke-Step09 {
@@ -79,16 +71,6 @@ function Invoke-Step11 {
     Invoke-Az identity create --name $identity --resource-group $group --location $region
 }
 
-function Invoke-Step12 {
-    # Crea lo schema registry nel resource group ADR (accanto al namespace ADR) e lo collega allo storage preparato nello step 08, nello stesso resource group.
-    $subscription = Get-ShipyardValue SHIPYARD_SUBSCRIPTION_ID
-    $registry = Get-ShipyardValue SHIPYARD_AIO_SCHEMA_REGISTRY
-    $storage = Get-ShipyardValue SHIPYARD_AIO_STORAGE_ACCOUNT
-    $registryGroup = Get-ShipyardValue SHIPYARD_ADR_RESOURCE_GROUP
-    $project = Get-ShipyardValue SHIPYARD_PROJECT_NAME
-    $storageId = Get-AzTsv @('storage', 'account', 'show', '-g', $registryGroup, '-n', $storage, '--query', 'id')
-    Invoke-Az iot ops schema registry create --subscription $subscription -g $registryGroup -n $registry --registry-namespace $project --sa-resource-id $storageId --sa-container schemaregistry
-}
 function Invoke-Step13 {
     # Inizializza le estensioni e i componenti base AIO sul cluster Arc-enabled (esistente). Serve l'accesso al cluster dal kubeconfig di Windows.
     $subscription = Get-ShipyardValue SHIPYARD_SUBSCRIPTION_ID
@@ -104,10 +86,11 @@ function Invoke-Step14 {
     $subscription = Get-ShipyardValue SHIPYARD_SUBSCRIPTION_ID
     $cluster = Get-ShipyardValue SHIPYARD_AIO_CLUSTER_NAME
     $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
-    $registry = Get-ShipyardValue SHIPYARD_AIO_SCHEMA_REGISTRY
+    $registry = Get-ShipyardValue SHIPYARD_ADR_SCHEMA_REGISTRY
     $customLocation = Get-ShipyardValue SHIPYARD_AIO_CUSTOM_LOCATION
     $instance = Get-ShipyardValue SHIPYARD_AIO_INSTANCE_NAME
     $namespaceId = Get-ShipyardValue SHIPYARD_ADR_NAMESPACE_RESOURCE_ID
+    # Lo schema registry e' creato dalla procedura Azure IoT ADR, nello stesso resource group del namespace ADR.
     $registryId = Get-AzTsv @('resource', 'show', '-g', (Get-ShipyardValue SHIPYARD_ADR_RESOURCE_GROUP), '-n', $registry, '--resource-type', 'Microsoft.DeviceRegistry/schemaRegistries', '--query', 'id')
     Invoke-Az iot ops create --subscription $subscription -g $group --cluster $cluster --custom-location $customLocation -n $instance --sr-resource-id $registryId --ns-resource-id $namespaceId --broker-frontend-replicas 1 --broker-frontend-workers 1 --broker-backend-part 1 --broker-backend-workers 1 --broker-backend-rf 2 --broker-mem-profile Low --feature opcua.mode=Stable --no-progress
 }
@@ -134,11 +117,9 @@ function Invoke-Step16 {
 switch ($StepId) {
     # Il dispatcher mantiene ogni fase avviabile e ripetibile singolarmente.
     '01' { Invoke-Step01 }
-    '08' { Invoke-Step08 }
     '09' { Invoke-Step09 }
     '10' { Invoke-Step10 }
     '11' { Invoke-Step11 }
-    '12' { Invoke-Step12 }
     '13' { Invoke-Step13 }
     '14' { Invoke-Step14 }
     '15' { Invoke-Step15 }

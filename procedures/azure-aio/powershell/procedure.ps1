@@ -2,22 +2,17 @@
 .SYNOPSIS
     Installa e configura Azure IoT Operations da una VM Windows.
 .DESCRIPTION
-    Le risorse di supporto (step 01, 08-12) usano az di Windows e non richiedono WSL: il resource group e la risorsa
-    Arc/AIO devono gia' esistere. Login e provider in WSL (04 e 05) servono solo all'operazione sull'istanza (13-16),
-    che lavora sul cluster. Il cluster e il collegamento ad Arc sono nella procedura Azure Kubernetes.
+    Tutti gli step (01 accesso, 08-12 risorse di supporto, 13-16 istanza) usano az di Windows e non richiedono WSL: il resource group,
+    il cluster e la risorsa Arc/AIO devono gia' esistere (procedura Azure Kubernetes).
 #>
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('01', '04', '05', '08', '09', '10', '11', '12', '13', '14', '15', '16')]
+    [ValidateSet('01', '08', '09', '10', '11', '12', '13', '14', '15', '16')]
     [string]$StepId
 )
 
 $env:SHIPYARD_STEP_ID = $StepId
 . (Join-Path $PSScriptRoot '..\..\_shared\powershell\Shipyard.Common.ps1')
-
-function Invoke-Step04 { Connect-ShipyardWslAzure }
-
-function Invoke-Step05 { Register-ShipyardWslProviders }
 
 function Get-AzTsv {
     # Lettura silenziosa con az di Windows: restituisce il valore o fallisce con il testo dell'errore.
@@ -41,9 +36,9 @@ function Invoke-Step01 {
 }
 
 function Invoke-Step08 {
-    # Prepara ADLS Gen2 per lo schema registry, inclusa la gerarchia namespace.
+    # Prepara ADLS Gen2 per lo schema registry, inclusa la gerarchia namespace. Sta nel resource group ADR, insieme al registro.
     $name = Get-ShipyardValue SHIPYARD_AIO_STORAGE_ACCOUNT
-    $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
+    $group = Get-ShipyardValue SHIPYARD_ADR_RESOURCE_GROUP
     $region = Get-ShipyardValue SHIPYARD_REGION
     Invoke-Az storage account create --name $name --resource-group $group --location $region --sku Standard_LRS --kind StorageV2 --hns true
 }
@@ -85,27 +80,27 @@ function Invoke-Step11 {
 }
 
 function Invoke-Step12 {
-    # Crea lo schema registry e lo collega allo storage preparato nello step 08.
+    # Crea lo schema registry nel resource group ADR (accanto al namespace ADR) e lo collega allo storage preparato nello step 08, nello stesso resource group.
     $subscription = Get-ShipyardValue SHIPYARD_SUBSCRIPTION_ID
     $registry = Get-ShipyardValue SHIPYARD_AIO_SCHEMA_REGISTRY
     $storage = Get-ShipyardValue SHIPYARD_AIO_STORAGE_ACCOUNT
-    $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
+    $registryGroup = Get-ShipyardValue SHIPYARD_ADR_RESOURCE_GROUP
     $project = Get-ShipyardValue SHIPYARD_PROJECT_NAME
-    $storageId = Get-AzTsv @('storage', 'account', 'show', '-g', $group, '-n', $storage, '--query', 'id')
-    Invoke-Az iot ops schema registry create --subscription $subscription -g $group -n $registry --registry-namespace $project --sa-resource-id $storageId --sa-container schemaregistry
+    $storageId = Get-AzTsv @('storage', 'account', 'show', '-g', $registryGroup, '-n', $storage, '--query', 'id')
+    Invoke-Az iot ops schema registry create --subscription $subscription -g $registryGroup -n $registry --registry-namespace $project --sa-resource-id $storageId --sa-container schemaregistry
 }
 function Invoke-Step13 {
-    # Inizializza le estensioni e i componenti base AIO sul cluster Arc-enabled.
-    $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
+    # Inizializza le estensioni e i componenti base AIO sul cluster Arc-enabled (esistente). Serve l'accesso al cluster dal kubeconfig di Windows.
     $subscription = Get-ShipyardValue SHIPYARD_SUBSCRIPTION_ID
     $cluster = Get-ShipyardValue SHIPYARD_AIO_CLUSTER_NAME
     $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
-    Invoke-WslAz -Distro $distro iot ops init --subscription $subscription -g $group --cluster $cluster
+    # --no-progress: con l'output rediretto l'indicatore di avanzamento (rich) scrive simboli Unicode che la codepage cp1252 non sa codificare
+    # e az crolla con UnicodeEncodeError a fine comando. az parte con python -I, quindi PYTHONUTF8 non ha effetto.
+    Invoke-Az iot ops init --subscription $subscription -g $group --cluster $cluster --no-progress
 }
 
 function Invoke-Step14 {
     # Crea istanza e broker AIO e collega il namespace ADR selezionato.
-    $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
     $subscription = Get-ShipyardValue SHIPYARD_SUBSCRIPTION_ID
     $cluster = Get-ShipyardValue SHIPYARD_AIO_CLUSTER_NAME
     $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
@@ -113,40 +108,32 @@ function Invoke-Step14 {
     $customLocation = Get-ShipyardValue SHIPYARD_AIO_CUSTOM_LOCATION
     $instance = Get-ShipyardValue SHIPYARD_AIO_INSTANCE_NAME
     $namespaceId = Get-ShipyardValue SHIPYARD_ADR_NAMESPACE_RESOURCE_ID
-    $qGroup = ConvertTo-BashSingleQuoted $group; $qRegistry = ConvertTo-BashSingleQuoted $registry
-    $registryId = Get-WslBashOutput -Distro $distro -Command "az resource show -g $qGroup -n $qRegistry --resource-type Microsoft.DeviceRegistry/schemaRegistries --query id -o tsv"
-    Invoke-WslAz -Distro $distro iot ops create --subscription $subscription -g $group --cluster $cluster --custom-location $customLocation -n $instance --sr-resource-id $registryId --ns-resource-id $namespaceId --broker-frontend-replicas 1 --broker-frontend-workers 1 --broker-backend-part 1 --broker-backend-workers 1 --broker-backend-rf 2 --broker-mem-profile Low --feature opcua.mode=Stable
+    $registryId = Get-AzTsv @('resource', 'show', '-g', (Get-ShipyardValue SHIPYARD_ADR_RESOURCE_GROUP), '-n', $registry, '--resource-type', 'Microsoft.DeviceRegistry/schemaRegistries', '--query', 'id')
+    Invoke-Az iot ops create --subscription $subscription -g $group --cluster $cluster --custom-location $customLocation -n $instance --sr-resource-id $registryId --ns-resource-id $namespaceId --broker-frontend-replicas 1 --broker-frontend-workers 1 --broker-backend-part 1 --broker-backend-workers 1 --broker-backend-rf 2 --broker-mem-profile Low --feature opcua.mode=Stable --no-progress
 }
 
 function Invoke-Step15 {
-    # Configura la sincronizzazione Key Vault -> cluster con l'identità dedicata.
-    $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
+    # Configura la sincronizzazione Key Vault -> cluster con l'identita' dedicata.
     $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
     $instance = Get-ShipyardValue SHIPYARD_AIO_INSTANCE_NAME
     $vault = Get-ShipyardValue SHIPYARD_AIO_KEY_VAULT
     $identity = Get-ShipyardValue SHIPYARD_AIO_SECRETS_IDENTITY
-    $qGroup = ConvertTo-BashSingleQuoted $group; $qVault = ConvertTo-BashSingleQuoted $vault; $qIdentity = ConvertTo-BashSingleQuoted $identity
-    $vaultId = Get-WslBashOutput -Distro $distro -Command "az keyvault show -g $qGroup -n $qVault --query id -o tsv"
-    $identityId = Get-WslBashOutput -Distro $distro -Command "az identity show -g $qGroup -n $qIdentity --query id -o tsv"
-    Invoke-WslAz -Distro $distro iot ops secretsync enable -g $group -n $instance --kv-resource-id $vaultId --mi-user-assigned $identityId
+    $vaultId = Get-AzTsv @('keyvault', 'show', '-g', $group, '-n', $vault, '--query', 'id')
+    $identityId = Get-AzTsv @('identity', 'show', '-g', $group, '-n', $identity, '--query', 'id')
+    Invoke-Az iot ops secretsync enable -g $group -n $instance --kv-resource-id $vaultId --mi-user-assigned $identityId
 }
 
 function Invoke-Step16 {
     # Associa la managed identity applicativa all'istanza IoT Operations.
-    $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
     $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
     $instance = Get-ShipyardValue SHIPYARD_AIO_INSTANCE_NAME
     $identity = Get-ShipyardValue SHIPYARD_AIO_OPS_IDENTITY
-    $qGroup = ConvertTo-BashSingleQuoted $group; $qIdentity = ConvertTo-BashSingleQuoted $identity
-    $identityId = Get-WslBashOutput -Distro $distro -Command "az identity show -g $qGroup -n $qIdentity --query id -o tsv"
-    Invoke-WslAz -Distro $distro iot ops identity assign -g $group -n $instance --mi-user-assigned $identityId
+    $identityId = Get-AzTsv @('identity', 'show', '-g', $group, '-n', $identity, '--query', 'id')
+    Invoke-Az iot ops identity assign -g $group -n $instance --mi-user-assigned $identityId
 }
-
 switch ($StepId) {
     # Il dispatcher mantiene ogni fase avviabile e ripetibile singolarmente.
     '01' { Invoke-Step01 }
-    '04' { Invoke-Step04 }
-    '05' { Invoke-Step05 }
     '08' { Invoke-Step08 }
     '09' { Invoke-Step09 }
     '10' { Invoke-Step10 }

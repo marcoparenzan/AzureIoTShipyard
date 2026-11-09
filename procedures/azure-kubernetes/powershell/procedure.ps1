@@ -130,12 +130,30 @@ function Export-ShipyardKubeconfigToWindows {
     Write-Host "Kubeconfig per Windows: $target" -ForegroundColor Green
 }
 
+function Register-ShipyardWslKeepAlive {
+    # WSL ferma la distribuzione dopo pochi secondi senza processi collegati (instanceIdleTimeout/vmIdleTimeout in .wslconfig non bastano):
+    # k3s e gli agenti Arc muoiono e Azure vede il cluster offline (nessun connectivityStatus, 'az iot ops init' fallisce con KeyError).
+    # Un wsl.exe sempre collegato la tiene accesa: attivita' pianificata dell'utente, avviata al logon e subito, senza finestra.
+    param([Parameter(Mandatory)][string]$Distro)
+    $taskName = "AzureIoTShipyard-WslKeepAlive-$Distro"
+    $action = New-ScheduledTaskAction -Execute 'wsl.exe' -Argument "-d $Distro --exec sleep infinity"
+    $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+    $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Hidden -StartWhenAvailable
+    Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Tiene accesa la distribuzione WSL che ospita k3s (Azure IoT Shipyard).' -Force | Out-Null
+    if ((Get-ScheduledTask -TaskName $taskName).State -ne 'Running') { Start-ScheduledTask -TaskName $taskName }
+    Write-Host "WSL: attivita' pianificata '$taskName' attiva: la distribuzione resta accesa, cosi' k3s e Arc restano online." -ForegroundColor Cyan
+}
 function Invoke-Step02 {
     # Installa k3s in WSL, attende che il nodo sia Ready e lascia il kubeconfig all'utente WSL.
     $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
     Invoke-WslBash -Distro $distro -Command 'curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--write-kubeconfig-mode 644" sh -'
     Invoke-WslScript -Distro $distro -Script @'
 set -e
+# L'installer dichiara di abilitare il servizio, ma dopo un riavvio di WSL k3s puo' risultare disabled e fermo (nessun cluster,
+# Arc offline): si abilita e si avvia esplicitamente e si verifica.
+sudo systemctl enable --now k3s
+if [ "$(systemctl is-enabled k3s)" != "enabled" ]; then echo "Il servizio k3s non risulta abilitato all'avvio." >&2; exit 5; fi
 echo "Attendo che il nodo k3s sia Ready..."
 for i in $(seq 1 60); do kubectl get nodes 2>/dev/null | grep -q ' Ready ' && break; sleep 5; done
 kubectl get nodes
@@ -143,6 +161,7 @@ mkdir -p ~/.kube
 cp /etc/rancher/k3s/k3s.yaml ~/.kube/config
 chmod 600 ~/.kube/config
 '@
+    Register-ShipyardWslKeepAlive -Distro $distro
 }
 
 function Invoke-Step08 {
@@ -190,9 +209,25 @@ function Invoke-Step06 {
     Invoke-WslAz -Distro $distro group create --name $group --location $region --tags @tags
 }
 
+function Wait-ShipyardK3sApi {
+    # Se WSL e' ferma, il primo comando la riaccende ma k3s impiega decine di secondi a esporre l'API su 127.0.0.1:6443:
+    # senza attesa 'connectedk8s connect' fallisce con 'Connection refused' (AZK8S0202).
+    param([Parameter(Mandatory)][string]$Distro, [int]$TimeoutSeconds = 240)
+    Invoke-WslScript -Distro $Distro -Script @"
+echo "Attendo che l'API di k3s risponda (max $TimeoutSeconds s)..."
+end=`$((SECONDS + $TimeoutSeconds))
+until kubectl get nodes 2>/dev/null | grep -q ' Ready '; do
+  if [ `$SECONDS -ge `$end ]; then echo "k3s non risponde: eseguire prima lo step 02 e verificare 'systemctl status k3s' in WSL." >&2; exit 4; fi
+  sleep 3
+done
+kubectl get nodes
+"@
+}
+
 function Invoke-Step07 {
     # Connette k3s ad Azure Arc e abilita le funzionalità richieste da workload identity.
     $distro = Get-ShipyardValue SHIPYARD_WSL_DISTRO
+    Wait-ShipyardK3sApi -Distro $distro
     $cluster = Get-ShipyardValue SHIPYARD_AIO_CLUSTER_NAME
     $group = Get-ShipyardValue SHIPYARD_AIO_RESOURCE_GROUP
     $region = Get-ShipyardValue SHIPYARD_REGION

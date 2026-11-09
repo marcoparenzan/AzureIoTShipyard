@@ -1,7 +1,7 @@
 {
   "id": "azure-aio",
   "name": "Azure AIO",
-  "description": "Installa Azure IoT Operations su k3s in WSL e configura le risorse Azure richieste. Il cluster Kubernetes e il collegamento ad Arc sono nella procedura Azure Kubernetes.",
+  "description": "Installa Azure IoT Operations su un cluster Arc esistente e configura le risorse Azure richieste, tutto con az di Windows. Il cluster Kubernetes e il collegamento ad Arc sono nella procedura Azure Kubernetes.",
   "technology": "powershell",
   "order": 80,
   "preamble": [],
@@ -9,7 +9,7 @@
     {
       "id": "support",
       "name": "Crea risorse di supporto",
-      "description": "Storage account, Key Vault, identity e schema registry nel resource group AIO esistente. Usa az di Windows: WSL non serve.",
+      "description": "Storage account e schema registry nel resource group ADR; Key Vault e identity nel resource group AIO esistente. Usa az di Windows: WSL non serve.",
       "actions": [
         "01",
         "08",
@@ -23,10 +23,9 @@
     {
       "id": "instance",
       "name": "Crea istanza AIO",
-      "description": "Login e provider in WSL, poi inizializza il cluster, crea l'istanza, sincronizza i secret e assegna le identity.",
+      "description": "Inizializza il cluster Arc esistente, crea l'istanza, sincronizza i secret e assegna le identity. Usa az di Windows: WSL non serve, il cluster e la risorsa Arc devono gia' esistere.",
       "actions": [
-        "04",
-        "05",
+        "01",
         "13",
         "14",
         "15",
@@ -90,12 +89,6 @@
       }
     },
     {
-      "id": "wslDistro",
-      "label": "Distribuzione WSL",
-      "description": "Distribuzione Linux della VM Windows che ospitera k3s; esempio: Ubuntu-24.04.",
-      "environmentVariable": "SHIPYARD_WSL_DISTRO"
-    },
-    {
       "id": "aioCode",
       "label": "Codice AIO",
       "description": "Il resource group di AIO e' dedicato (cluster Arc e istanza AIO): questo codice, predefinito 'aio', ne compone il nome <progetto><codice><ambiente><region> e il tag code. Vuoto = nome senza codice.",
@@ -119,7 +112,7 @@
     {
       "id": "storageAccount",
       "label": "Storage account (nome globale)",
-      "description": "Nome globalmente univoco, 3-24 caratteri minuscoli e numeri, usato dallo schema registry.",
+      "description": "Nome globalmente univoco, 3-24 caratteri minuscoli e numeri, usato dallo schema registry. Vive nel resource group ADR.",
       "environmentVariable": "SHIPYARD_AIO_STORAGE_ACCOUNT"
     },
     {
@@ -143,7 +136,7 @@
     {
       "id": "schemaRegistry",
       "label": "Schema registry",
-      "description": "Registro dei contratti dati industriali collegato allo storage ADLS Gen2.",
+      "description": "Registro dei contratti dati industriali collegato allo storage ADLS Gen2. Vive nel resource group ADR, accanto al namespace ADR.",
       "environmentVariable": "SHIPYARD_AIO_SCHEMA_REGISTRY"
     },
     {
@@ -190,48 +183,15 @@
       ]
     },
     {
-      "id": "04",
-      "name": "Login Azure",
-      "description": "Autentica il nodo con device code e seleziona la subscription di lavoro.",
-      "expectedResult": "az account show in WSL punta alla subscription richiesta.",
-      "tips": [
-        "La separazione tenant/subscription evita di creare risorse nell'ambiente sbagliato."
-      ],
-      "script": "procedure.ps1",
-      "parameters": [
-        "wslDistro",
-        "tenantId",
-        "subscriptionId"
-      ],
-      "arguments": [
-        "-StepId",
-        "04"
-      ]
-    },
-    {
-      "id": "05",
-      "name": "Resource provider",
-      "description": "Abilita nella subscription i namespace ARM richiesti da Arc, AIO e Device Registry.",
-      "expectedResult": "Tutti i provider richiesti risultano Registered.",
-      "script": "procedure.ps1",
-      "parameters": [
-        "wslDistro"
-      ],
-      "arguments": [
-        "-StepId",
-        "05"
-      ]
-    },
-    {
       "id": "08",
       "name": "Storage account",
-      "description": "Crea lo storage gerarchico usato dallo schema registry.",
-      "expectedResult": "Esiste uno storage account StorageV2 con hierarchical namespace attivo.",
+      "description": "Crea lo storage gerarchico usato dallo schema registry, nel resource group ADR (accanto al registro e al namespace ADR).",
+      "expectedResult": "Esiste uno storage account StorageV2 con hierarchical namespace attivo nel resource group ADR.",
       "script": "procedure.ps1",
       "parameters": [
         "storageAccount",
         "aioCode",
-        "resourceGroup",
+        "adrResourceGroup",
         "region"
       ],
       "arguments": [
@@ -297,8 +257,8 @@
     {
       "id": "12",
       "name": "Schema registry",
-      "description": "Crea il registro degli schemi dati e lo collega allo storage ADLS Gen2.",
-      "expectedResult": "Lo schema registry esiste e usa lo storage account selezionato.",
+      "description": "Crea il registro degli schemi dati nel resource group ADR (lo stesso del namespace ADR) e lo collega allo storage ADLS Gen2 dello stesso resource group.",
+      "expectedResult": "Lo schema registry esiste nel resource group ADR e usa lo storage account selezionato.",
       "tips": [
         "Gli schemi rendono esplicito il contratto dei dati industriali scambiati."
       ],
@@ -308,7 +268,7 @@
         "schemaRegistry",
         "storageAccount",
         "aioCode",
-        "resourceGroup",
+        "adrResourceGroup",
         "projectName"
       ],
       "arguments": [
@@ -323,7 +283,6 @@
       "expectedResult": "az iot ops init termina e le estensioni Arc richieste risultano installate.",
       "script": "procedure.ps1",
       "parameters": [
-        "wslDistro",
         "subscriptionId",
         "clusterName",
         "aioCode",
@@ -345,7 +304,6 @@
       ],
       "script": "procedure.ps1",
       "parameters": [
-        "wslDistro",
         "subscriptionId",
         "clusterName",
         "aioCode",
@@ -368,7 +326,6 @@
       "expectedResult": "La risorsa secretsync dell'istanza e' abilitata e riferisce Key Vault e identity corretti.",
       "script": "procedure.ps1",
       "parameters": [
-        "wslDistro",
         "aioCode",
         "resourceGroup",
         "instanceName",
@@ -390,7 +347,6 @@
       ],
       "script": "procedure.ps1",
       "parameters": [
-        "wslDistro",
         "aioCode",
         "resourceGroup",
         "instanceName",

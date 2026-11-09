@@ -56,7 +56,8 @@
 
 ## Debito noto
 
-- Il piano IP recuperato non definisce stage/custom: questi ambienti richiedono CIDR espliciti finche' non verra approvato un piano dedicato.
+- Piano IP a /21 per ambiente con famiglia (10/172/192.168), secondo ottetto e blocco 0/8/16/24 a scelta; stage = blocco 24; «nessuno» e custom scelgono il blocco. Aperto: la AzureBastionSubnet del foglio e' /27 ma Azure Bastion richiede /26 (serve `bastionPrefix` esplicito); verificare su Azure la creazione della VNet e della subnet VM da uno spare.
+- Codice di VNet e di VM (`vnetCode`, `vmCode`): ogni VNet e ogni VM ha il suo resource group, nome `<progetto><codice><ambiente><region>` e tag `code`; la procedura di rete non crea piu' il resource group delle VM. Non verificato su Azure (da provare sulla VM Shipyard).
 - Il browse richiede PowerShell e `Az.Accounts`; gli step IoT specifici richiedono ancora Azure CLI finche' non esiste una copertura equivalente dei cmdlet Az.
 - I comandi `az iot ops ns` evolvono rapidamente e richiedono test/version pin dell'estensione prima della produzione.
 - Le API preview ADR e IoT Hub evolvono rapidamente: il pin `azure-iot 1.0.0b2` va aggiornato soltanto insieme ai relativi script e test.
@@ -214,3 +215,9 @@ Da collaudare sulla VM, in ordine:
 - Nuova vista «Risorse del progetto» (scheda accanto a «Procedure»): tutte le risorse registrate, raggruppate per tipo, con filtri per tipo, resource group e testo. Sono riferimenti locali, senza chiamate ad Azure; «Esplora» in basso resta per interrogare Azure.
 - Test: 44 UI + 134 backend passano. Non verificato su Azure né con la finestra aperta.
 - Aperto: gli script hanno ancora il nome di fallback `<progetto>-<ruolo>-<region>` (`New-ShipyardResourceName`) per le esecuzioni da console senza app: da allineare alla nuova convenzione. Il modulo scelto nel form non è salvato (si salva solo un nome scritto a mano). Le risorse create fuori da Shipyard non compaiono nella vista finché non si usa «Aggiungi al progetto». Le descrizioni di alcuni parametri nei manifest citano ancora il vecchio formato con trattini.
+
+- Browser di dimensioni VM (con costo/ora dal listino pubblico) e di immagini Marketplace nella procedura Azure VM. Non verificato su Azure: l'elenco delle immagini (offer e SKU di Visual Studio 2026) e l'esito di `az vm create` con un'immagine Windows 11 o Linux vanno provati sulla VM Shipyard; la procedura crea la VM con password anche per Linux.
+
+- Subnet allocate solo alla decisione: la VNet nasce senza subnet, `GatewaySubnet` e `AzureBastionSubnet` con i loro step, `services` e gli spare con la VM; step distruttivo per rimuovere le subnet vuote create in anticipo (aks, services, dns...). Non verificato su Azure.
+
+- IP pubblico per una VM esistente (operazione della procedura VM) e Azure Bastion Developer (SKU della procedura Network, senza IP pubblico e senza subnet). Non verificato su Azure: la disponibilita' di Bastion Developer nella region e il parametro `--sku Developer` della CLI vanno provati sulla VM Shipyard.

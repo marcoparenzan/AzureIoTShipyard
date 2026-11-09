@@ -51,12 +51,13 @@ public sealed partial class DesktopService
                 return files.OrderBy(f => f.Label, StringComparer.OrdinalIgnoreCase).ToArray();
             }
 
-            if (!ResourceTypes.ContainsKey(source) && source is not ("azuretenant" or "azuresubscription" or "azureresourcegroup" or "azurelocation" or "azureadriothubpreviewlocation" or "azuredpsenrollmentgroup" or "azuresubnet" or "azuretagged"))
+            if (!ResourceTypes.ContainsKey(source) && source is not ("azuretenant" or "azuresubscription" or "azureresourcegroup" or "azurelocation" or "azureadriothubpreviewlocation" or "azuredpsenrollmentgroup" or "azuresubnet" or "azuretagged" or "azurevmsize" or "azurevmimage"))
                 throw new InvalidDataException($"Sorgente browse non supportata: {kind}");
             // Validate prerequisites before starting any login process.
             if (source == "azuresubscription") _ = Required(normalized, "tenantId");
             if (source is not ("azuretenant" or "azuresubscription")) _ = Required(normalized, "subscriptionId");
             if (source == "azuretagged") _ = Required(normalized, "__project");
+            if (source is "azurevmsize" or "azurevmimage") _ = Required(normalized, "region");
             if (source == "azuresubnet") ValidateSubnetRequest(Required(normalized, "subscriptionId"), Required(normalized, "vnetId"));
             if (source == "azuredpsenrollmentgroup")
             {
@@ -117,6 +118,7 @@ public sealed partial class DesktopService
                 AddArgument(info, "-ResourceType", resourceType);
                 if (operation == "Subnets") AddArgument(info, "-VnetId", Required(normalized, "vnetId"));
                 if (operation == "Tagged") AddArgument(info, "-Project", Required(normalized, "__project"));
+                if (operation is "VmSizes" or "VmImages") AddArgument(info, "-Region", Required(normalized, "region"));
                 info.Environment[ConfigurationStore.EnvironmentVariable] = project.Path;
                 string? json = null;
                 var result = await RunProcessAsync(info, line =>
@@ -142,6 +144,8 @@ public sealed partial class DesktopService
                 "azureresourcegroup" => "ResourceGroups",
                 "azuresubnet" => "Subnets",
                 "azuretagged" => "Tagged",
+                "azurevmsize" => "VmSizes",
+                "azurevmimage" => "VmImages",
                 "azurelocation" or "azureadriothubpreviewlocation" => "Locations",
                 _ => "Resources"
             };
@@ -169,10 +173,15 @@ public sealed partial class DesktopService
                         value = Get(item, "name"); label = Get(item, "displayName") ?? value; detail = Get(item, "regionalDisplayName");
                         if (source == "azureadriothubpreviewlocation" && !new[] { "australiaeast", "japaneast", "centralus", "uksouth" }.Contains(value, StringComparer.OrdinalIgnoreCase)) continue;
                         break;
+                    case "azurevmsize":
+                    case "azurevmimage":
+                        // Name = size or image URN; details = vCPU, memory and hourly cost (sizes) or OS, family and sku (images).
+                        value = label = Get(item, "name"); detail = Get(item, "details");
+                        break;
                     case "azuretagged":
-                        // Details = "<type> · <location> · <module> · <environment> · <region>" (empty tags stay empty): read by the form to pick the right candidate.
+                        // Details = "<type> · <location> · <module> · <environment> · <region> · <code>" (empty tags stay empty): read by the form to pick the right candidate.
                         value = Get(item, "id"); label = Get(item, "name");
-                        detail = string.Join(" · ", new[] { "type", "location", "module", "environment", "region" }.Select(k => Get(item, k) ?? ""));
+                        detail = string.Join(" · ", new[] { "type", "location", "module", "environment", "region", "code" }.Select(k => Get(item, k) ?? ""));
                         break;
                     case "azuresubnet":
                         value = Get(item, "id"); label = Get(item, "name"); detail = Get(item, "addressPrefix");

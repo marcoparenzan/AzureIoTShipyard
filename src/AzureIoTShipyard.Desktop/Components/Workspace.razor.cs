@@ -52,7 +52,9 @@ public partial class Workspace
     sealed record RunSnapshot(ProjectInfo Project, ProcedureManifest Procedure, IReadOnlyList<ProcedureStep> Steps, IReadOnlyDictionary<string, string> Values, bool Dry);
 
     IEnumerable<ProcedureManifest> FilteredProcedures => Service.Procedures.Where(p => (p.Name + " " + p.Description + " " + p.Technology).Contains(procedureSearch, StringComparison.OrdinalIgnoreCase));
-    IEnumerable<ResourceChoice> FilteredChoices => choices.Where(c => (c.Label + c.Value + c.Details).Contains(search, StringComparison.OrdinalIgnoreCase));
+    const int MaxShownChoices = 300; // a Marketplace catalog has thousands of entries: show the first ones, the search narrows the rest
+    // Every word of the search must appear (any order): "windows 11", "ubuntu lts", "D4 v5".
+    IEnumerable<ResourceChoice> FilteredChoices => choices.Where(c => (search ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).All(word => (c.Label + " " + c.Value + " " + c.Details).Contains(word, StringComparison.OrdinalIgnoreCase)));
     bool IsExplorer => browseParameter?.Id == "__explore";
     ProcedureManifest? stepsCacheProcedure;
     string stepsCacheKey = "";
@@ -95,7 +97,21 @@ public partial class Workspace
         }
         if (item.Operations.Count > 0) { operationId = item.Operations[0].Id; selected = OperationSteps(item, operationId); }
         else { operationId = ""; selected = item.Steps.Where(s => !s.Optional && !s.Destructive).Select(s => s.Id).ToHashSet(StringComparer.OrdinalIgnoreCase); }
-        validation.Clear(); modules.Clear(); noEnvironment.Clear(); noRegion.Clear(); withHash.Clear(); MarkClean();
+        validation.Clear(); modules.Clear(); noEnvironment.Clear(); noRegion.Clear(); withHash.Clear();
+        // A short name (the computer name) cannot carry environment and region: those flags start off for it.
+        foreach (var p in item.Parameters.Where(p => ResourceNaming.RuleFor(item.Id, p.Id)?.ShortByDefault == true)) { noEnvironment.Add(p.Id); noRegion.Add(p.Id); }
+        blockPicked = Value(BlockId).Length > 0 && Value(BlockId) != "auto" && Value(BlockId) != EnvironmentBlock;
+        SyncBlock(); MarkClean();
+    }
+    // The third octet of the VNet (/21 block) follows the environment of the project: dev 0, test 8, prod 16, stage 24. Once the user picks a block it stays.
+    // "none" and custom have no block of their own: they stay on auto and the user chooses.
+    const string BlockId = "addressBlock";
+    bool blockPicked;
+    string? EnvironmentBlock => ProjectEnvironment switch { "dev" => "0", "test" => "8", "prod" => "16", "stage" => "24", _ => null };
+    void SyncBlock()
+    {
+        if (procedure?.Parameters.Any(p => p.Id == BlockId) != true || blockPicked) return;
+        values[BlockId] = EnvironmentBlock ?? "auto";
     }
     void Choose(ProcedureManifest item)
     {
@@ -129,12 +145,13 @@ public partial class Workspace
         "deviceId", "deviceName", "endpointName", "rootCaName", "issuingCaName", "policyName", "dpsLinkName", "hubLinkName", "enrollmentId"
     };
     static bool IsGroup(ProcedureParameter p) => p.Id.Equals("resourceGroup", StringComparison.OrdinalIgnoreCase) || p.Id.Equals("adrResourceGroup", StringComparison.OrdinalIgnoreCase) || string.Equals(p.Browse, "azureResourceGroup", StringComparison.OrdinalIgnoreCase);
-    static bool IsAzureResource(ProcedureParameter p) => AzureResourceIds.Contains(p.Id) || (p.Browse?.StartsWith("azure", StringComparison.OrdinalIgnoreCase) == true && p.Browse.ToLowerInvariant() is not ("azuretenant" or "azuresubscription" or "azurelocation" or "azureadriothubpreviewlocation"));
+    static bool IsAzureResource(ProcedureParameter p) => AzureResourceIds.Contains(p.Id) || (p.Browse?.StartsWith("azure", StringComparison.OrdinalIgnoreCase) == true && p.Browse.ToLowerInvariant() is not ("azuretenant" or "azuresubscription" or "azurelocation" or "azureadriothubpreviewlocation" or "azurevmsize" or "azurevmimage"));
     void SetValue(string id, string? value)
     {
         if (Locked) return;
         var next = value ?? "";
         var old = Value(id);
+        if (id == BlockId) blockPicked = true;
         values[id] = next;
         validation.Remove(id);
         if (string.Equals(old.Trim(), next.Trim(), StringComparison.OrdinalIgnoreCase) || procedure is null) return;
@@ -248,6 +265,7 @@ public partial class Workspace
             if (!string.Equals(next.Tenant, projectContext.Tenant, StringComparison.OrdinalIgnoreCase)) next = next with { Subscription = "", SubscriptionName = "" };
             Service.SetProjectContext(next); projectContext = Service.ProjectContext;
             if (!string.Equals(next.Subscription, previousSubscription, StringComparison.OrdinalIgnoreCase)) { overview = []; overviewLoaded = false; }
+            SyncBlock(); if (procedure?.Parameters.Any(p => p.Id == BlockId) == true) baseline[BlockId] = Value(BlockId);
             foreach (var (id, value) in new[] { ("tenantId", projectContext.Tenant), ("subscriptionId", projectContext.Subscription), ("environment", ProjectEnvironment), ("environmentKey", projectContext.EnvironmentKey) })
             {
                 if (id is "tenantId" or "subscriptionId" || procedure?.Parameters.Any(p => p.Id == id) == true) { SetValue(id, value); baseline[id] = value; }
@@ -331,7 +349,7 @@ void CreateProject()
     {
         if (Locked) return;
         busy = true; showLog = true; cancellation = new(); status = "Ricerca risorse… segui l'output per autenticarti";
-        try { var browseValues = new Dictionary<string,string>(values); if (projectContext.Tenant.Length > 0) browseValues["tenantId"] = projectContext.Tenant; if (projectContext.Subscription.Length > 0) browseValues["subscriptionId"] = projectContext.Subscription; if(browseAllGroups) browseValues["__allResourceGroups"] = "true"; if(p.Id == "__explore" && p.Browse == "azureSubnet") browseValues["vnetId"] = explorerVnetId; choices = await Service.BrowseAsync(p.Browse!, browseValues, Log, cancellation.Token); browseParameter = p; search = ""; status = $"{choices.Count} risorse trovate"; showLog = false; }
+        try { var browseValues = new Dictionary<string,string>(values); if (projectContext.Tenant.Length > 0) browseValues["tenantId"] = projectContext.Tenant; if (projectContext.Subscription.Length > 0) browseValues["subscriptionId"] = projectContext.Subscription; if (Value("region").Length == 0 && projectRegion.Length > 0) browseValues["region"] = projectRegion; if(browseAllGroups) browseValues["__allResourceGroups"] = "true"; if(p.Id == "__explore" && p.Browse == "azureSubnet") browseValues["vnetId"] = explorerVnetId; choices = await Service.BrowseAsync(p.Browse!, browseValues, Log, cancellation.Token); browseParameter = p; search = ""; status = $"{choices.Count} risorse trovate"; showLog = false; }
         catch (OperationCanceledException) { status = "Ricerca annullata"; }
         catch (Exception ex) { status = ex.Message; }
         finally { busy = false; cancellation.Dispose(); cancellation = null; }
@@ -346,7 +364,10 @@ void CreateProject()
     readonly HashSet<string> noEnvironment = new(StringComparer.OrdinalIgnoreCase), noRegion = new(StringComparer.OrdinalIgnoreCase), withHash = new(StringComparer.OrdinalIgnoreCase);
     NamingContext BuildNamingContext(ProcedureParameter p) => new(Service.CurrentProject.Name,
         Value("region").Length > 0 ? Value("region") : projectRegion, Value("subscriptionId"), "", EnvironmentToken, modules.TryGetValue(p.Id, out var module) ? module : null,
-        UseEnvironment: !noEnvironment.Contains(p.Id), UseRegion: !noRegion.Contains(p.Id), UseHash: withHash.Contains(p.Id));
+        UseEnvironment: !noEnvironment.Contains(p.Id), UseRegion: !noRegion.Contains(p.Id), UseHash: withHash.Contains(p.Id),
+        Code: ResourceNaming.RuleFor(procedure?.Id ?? "", p.Id)?.CodeParameter is { } codeParameter ? Value(codeParameter) : "");
+    // A short name (the computer name) has no environment, region or hash switches: it is project + code, corrected by hand if needed.
+    bool IsShortName(ProcedureParameter p) => procedure is not null && ResourceNaming.RuleFor(procedure.Id, p.Id)?.ShortByDefault == true;
     static void Flip(HashSet<string> set, string id, bool present) { if (present) set.Add(id); else set.Remove(id); }
     void SetUseEnvironment(ProcedureParameter p, bool use) { if (!Locked) Flip(noEnvironment, p.Id, !use); }
     void SetUseRegion(ProcedureParameter p, bool use) { if (!Locked) Flip(noRegion, p.Id, !use); }
@@ -354,7 +375,16 @@ void CreateProject()
     bool IsNamed(ProcedureParameter p) => procedure is not null && !p.Secret && p.Choices.Count == 0 && (p.Browse is null || p.Browse == "azureResourceGroup") && ResourceNaming.HasRule(procedure.Id, p.Id);
     string? Preview(ProcedureParameter p) => IsNamed(p) ? ResourceNaming.Suggest(procedure!.Id, p.Id, BuildNamingContext(p)) : null;
     // Hint shown in an empty field: the composed name, the project region (an empty region field inherits it), the manifest default, or "opzionale".
-    string Hint(ProcedureParameter p) => Preview(p) ?? (p.Id == "region" && projectRegion.Length > 0 ? projectRegion : p.Default is { Length: > 0 } d ? d : !p.Required ? "opzionale" : "");
+    // The subnet name proposed for the chosen space: aks / services / dns, or the VM name for a spare.
+    string? SubnetNameProposal(ProcedureParameter p)
+    {
+        if (p.Id != "vmSubnetName") return null;
+        var choice = Value("vmSubnet").Length > 0 ? Value("vmSubnet") : "services";
+        if (!choice.StartsWith("spare", StringComparison.OrdinalIgnoreCase)) return choice;
+        var vm = Parameters.FirstOrDefault(x => x.Id == "vmName");
+        return vm is null ? "nome della VM" : Value(vm.Id).Length > 0 ? Value(vm.Id) : Preview(vm) ?? "nome della VM";
+    }
+    string Hint(ProcedureParameter p) => SubnetNameProposal(p) ?? Preview(p) ?? (p.Id == "region" && projectRegion.Length > 0 ? projectRegion : p.Default is { Length: > 0 } d ? d : !p.Required ? "opzionale" : "");
     // Resource groups never carry a module: the field and the collision advice ("add a module") do not apply to them.
     bool ModuleAllowed(ProcedureParameter p) => procedure is not null && ResourceNaming.RuleFor(procedure.Id, p.Id)?.AllowModule == true;
     string ModuleOf(ProcedureParameter p) => ResourceNaming.EffectiveModule(ResourceNaming.RuleFor(procedure!.Id, p.Id)!, BuildNamingContext(p));
@@ -364,7 +394,7 @@ void CreateProject()
         if (Locked || procedure is null) return;
         var rule = ResourceNaming.RuleFor(procedure.Id, p.Id)!;
         if (!use) modules[p.Id] = "";
-        else if (rule.ModuleByDefault) modules.Remove(p.Id);
+        else if (rule.ModuleByDefault && !rule.CodeReplacesModule) modules.Remove(p.Id);
         else modules[p.Id] = rule.Role;
     }
     // Optional names that have a naming rule (VNet, gateway, NIC, VM...) live in their own section; required names and resource groups stay in the main list.
@@ -373,7 +403,7 @@ void CreateProject()
     bool IsNameOption(ProcedureParameter p) => procedure is not null && !p.Required && !p.Secret && p.Choices.Count == 0 && p.Browse is null && ResourceNaming.HasRule(procedure.Id, p.Id);
     // Deduce the form from the tags: resources created by Shipyard carry project/module/environment/region (Get-ShipyardTags), so the
     // project's own resources can be found in one query and matched to the empty browse parameters of the open form.
-    sealed record TaggedItem(string Name, string Id, string Type, string Module, string Environment, string Region)
+    sealed record TaggedItem(string Name, string Id, string Type, string Module, string Environment, string Region, string Code = "")
     {
         public string ResourceGroup { get { var p = Id.Split('/', StringSplitOptions.RemoveEmptyEntries); var i = Array.FindIndex(p, x => x.Equals("resourceGroups", StringComparison.OrdinalIgnoreCase)); return i >= 0 && i + 1 < p.Length ? p[i + 1] : ""; } }
     }
@@ -384,11 +414,13 @@ void CreateProject()
         ["azureAdrNamespace"] = "Microsoft.DeviceRegistry/namespaces", ["azureAdrNamespaceId"] = "Microsoft.DeviceRegistry/namespaces",
         ["azureVirtualNetwork"] = "Microsoft.Network/virtualNetworks", ["azureVirtualMachine"] = "Microsoft.Compute/virtualMachines"
     };
+    // The code (vnetCode, vmCode) typed in the form for this parameter's VNet or VM; empty when the rule has none.
+    string CodeOf(ProcedureParameter p) => procedure is not null && ResourceNaming.RuleFor(procedure.Id, p.Id)?.CodeParameter is { } cp ? Value(cp).Trim() : "";
     static TaggedItem ToTagged(ResourceChoice c)
     {
         var p = c.Details.Split(" · ");
         string At(int i) => i < p.Length ? p[i] : "";
-        return new(c.Label, c.Value, At(0), At(2), At(3), At(4));
+        return new(c.Label, c.Value, At(0), At(2), At(3), At(4), At(5));
     }
     async Task DeduceFromTags()
     {
@@ -437,7 +469,9 @@ void CreateProject()
             var kind = ResourceKind(p);
             if (kind is null || !KindTypes.TryGetValue(kind, out var type)) continue;
             var role = ResourceNaming.RuleFor(procedure.Id, p.Id)?.Role ?? "";
-            var candidates = scope.Where(i => i.Type.Equals(type, StringComparison.OrdinalIgnoreCase) && (i.Module.Length == 0 || role.Length == 0 || i.Module.Equals(role, StringComparison.OrdinalIgnoreCase))).ToList();
+            var code = CodeOf(p);
+            var candidates = scope.Where(i => i.Type.Equals(type, StringComparison.OrdinalIgnoreCase) && (i.Module.Length == 0 || role.Length == 0 || i.Module.Equals(role, StringComparison.OrdinalIgnoreCase))
+                && (code.Length == 0 || i.Code.Equals(code, StringComparison.OrdinalIgnoreCase))).ToList();
             if (candidates.Count == 1)
             {
                 var c = candidates[0];
@@ -449,6 +483,14 @@ void CreateProject()
         // Resource groups follow the resources: the ADR group from the namespace, the main one from the other resources (when they agree).
         foreach (var p in Parameters.Where(p => !p.Secret && Value(p.Id).Length == 0 && string.Equals(ResourceKind(p), "azureResourceGroup", StringComparison.OrdinalIgnoreCase)))
         {
+            // A VNet or VM resource group is found by its code tag (the code of the form, e.g. hub or web01).
+            var code = CodeOf(p);
+            if (code.Length > 0)
+            {
+                var byCode = scope.Where(i => i.Type.Equals("Microsoft.Resources/resourceGroups", StringComparison.OrdinalIgnoreCase) && i.Code.Equals(code, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (byCode.Count == 1) { values[p.Id] = byCode[0].Name; validation.Remove(p.Id); filled.Add(p.Label); continue; }
+                if (byCode.Count > 1) { ambiguous.Add(p.Label); continue; }
+            }
             var isAdr = p.Id.Equals("adrResourceGroup", StringComparison.OrdinalIgnoreCase);
             var groups = groupOfResource.Where(g => isAdr == (ResourceKind(Parameters.First(x => x.Id == g.Key)) is "azureAdrNamespace" or "azureAdrNamespaceId")).Select(g => g.Value).Where(g => g.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (groups.Count == 1) { values[p.Id] = groups[0]; validation.Remove(p.Id); filled.Add(p.Label); }
@@ -489,7 +531,7 @@ void CreateProject()
     // By default a browse is narrowed to the form's resourceGroup; projects spanning several resource groups can widen it.
     bool browseAllGroups;
     bool CanWidenBrowse => browseParameter is not null && !IsExplorer && Value("resourceGroup").Length > 0
-        && browseParameter.Browse is not (null or "azureTenant" or "azureSubscription" or "azureResourceGroup" or "azureLocation" or "azureAdrIotHubPreviewLocation" or "azureSubnet" or "configurationCertificate" or "azureDpsEnrollmentGroup");
+        && browseParameter.Browse is not (null or "azureTenant" or "azureSubscription" or "azureResourceGroup" or "azureLocation" or "azureAdrIotHubPreviewLocation" or "azureSubnet" or "azureVmSize" or "azureVmImage" or "configurationCertificate" or "azureDpsEnrollmentGroup");
     async Task ToggleBrowseAllGroups() { if (Locked || browseParameter is null) return; var p = browseParameter; browseAllGroups = !browseAllGroups; await Browse(p); }
     void CloseBrowse() { browseParameter = null; choices = []; browseAllGroups = false; }
     void Pick(ResourceChoice choice)

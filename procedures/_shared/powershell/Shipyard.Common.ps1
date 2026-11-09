@@ -97,7 +97,8 @@ function Initialize-ShipyardResourceGroup {
     #>
     param(
         [Parameter(Mandatory)][string]$Name,
-        [string]$Location
+        [string]$Location,
+        [string]$Code
     )
 
     $exists = Invoke-AzNative -Arguments @('group', 'exists', '--name', $Name, '--output', 'tsv') -Quiet
@@ -108,7 +109,7 @@ function Initialize-ShipyardResourceGroup {
         }
         $project = Get-ShipyardValue SHIPYARD_PROJECT_NAME -Optional
         $environment = try { Get-ShipyardEnvironmentName } catch { '' }
-        $tags = Get-ShipyardTags $project $environment $Location
+        $tags = Get-ShipyardTags $project $environment $Location '' $Code
         Invoke-Az group create --name $Name --location $Location --tags @tags
     }
     else { Write-Host "Resource group $Name esistente: riuso." -ForegroundColor Green }
@@ -122,13 +123,15 @@ function Initialize-ShipyardResourceGroup {
 
 function Get-ShipyardTags {
     <#
-    Tag standard delle risorse create: project, module (ruolo della risorsa: hub, dps, adr...), environment, region, managedBy.
+    Tag standard delle risorse create: project, module (ruolo della risorsa: hub, dps, adr...), code (VNet o VM), environment, region, managedBy.
     I tag sono l'informazione completa; il nome e' solo una comodita'. I valori vuoti sono omessi (nessun ambiente, resource group senza modulo).
     La stessa convenzione e' usata dall'app per dedurre le risorse del progetto (operazione Browse 'Tagged').
     #>
-    param([string]$Project, [string]$Environment, [string]$Region, [string]$Module)
+    param([string]$Project, [string]$Environment, [string]$Region, [string]$Module, [string]$Code)
     $tags = @("project=$Project")
     if (-not [string]::IsNullOrWhiteSpace($Module)) { $tags += "module=$Module" }
+    # code: secondo livello di una VNet o di una VM del progetto (ogni VNet e ogni VM ha il suo resource group, che porta lo stesso codice).
+    if (-not [string]::IsNullOrWhiteSpace($Code)) { $tags += "code=$((ConvertTo-ShipyardNamePart $Code))" }
     if (-not [string]::IsNullOrWhiteSpace($Environment)) { $tags += "environment=$Environment" }
     if (-not [string]::IsNullOrWhiteSpace($Region)) { $tags += "region=$(($Region -replace '\s', '').ToLowerInvariant())" }
     $tags += 'managedBy=AzureIoTShipyard'

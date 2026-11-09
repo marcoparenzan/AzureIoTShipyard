@@ -228,6 +228,123 @@ public sealed class WorkspaceBehaviorTests : TestContext
     }
 
     [Fact]
+    public void DeduceFindsTheResourceGroupOfTheVNetFromItsCodeTag()
+    {
+        const string groupType = "Microsoft.Resources/resourceGroups";
+        var procedure = service.Catalog[0];
+        procedure.Parameters.Add(new ProcedureParameter { Id = "vnetCode", Label = "Codice VNet", EnvironmentVariable = "VNETCODE", Required = false });
+        procedure.Parameters.Add(new ProcedureParameter { Id = "networkResourceGroup", Label = "Resource group VNet", EnvironmentVariable = "NETRG", Browse = "azureResourceGroup", Required = false });
+        procedure.Steps[0].Parameters.AddRange(["vnetCode", "networkResourceGroup"]);
+        service.BrowseResult =
+        [
+            new("thing26hubdevuks", "/subscriptions/s/resourceGroups/thing26hubdevuks", $"{groupType} · westeurope ·  · dev · westeurope · hub"),
+            new("thing26labdevuks", "/subscriptions/s/resourceGroups/thing26labdevuks", $"{groupType} · westeurope ·  · dev · westeurope · lab")
+        ];
+        var view = Render();
+        // With a code the group with that code tag is the candidate...
+        Field(view, "Codice VNet").Change("lab");
+        Button(view, "Deduci dai tag").Click();
+        view.WaitForAssertion(() => Assert.Equal("thing26labdevuks", Value(view, "Resource group VNet")));
+        // ...and without a code both groups qualify, so nothing is guessed.
+        Field(view, "Resource group VNet").Change("");
+        Field(view, "Codice VNet").Change("");
+        Button(view, "Deduci dai tag").Click();
+        view.WaitForAssertion(() => Assert.Equal("", Value(view, "Resource group VNet")));
+    }
+
+    [Fact]
+    public void TheVmSizeAndImageAreBrowsedWithAMultiWordSearchAndSurviveAContextChange()
+    {
+        var procedure = service.Catalog[0];
+        procedure.Parameters.Add(new ProcedureParameter { Id = "vmSize", Label = "Dimensione VM", EnvironmentVariable = "VMSIZE", Browse = "azureVmSize", Required = false });
+        procedure.Parameters.Add(new ProcedureParameter { Id = "vmImage", Label = "Immagine VM", EnvironmentVariable = "VMIMAGE", Browse = "azureVmImage", Required = false });
+        procedure.Steps[0].Parameters.AddRange(["vmSize", "vmImage"]);
+        service.BrowseByKind["azureVmSize"] = [new("Standard_B2ats_v2", "Standard_B2ats_v2", "2 vCPU · 1 GB · Linux 0.0095 EUR/h · Windows 0.0178 EUR/h"), new("Standard_D4s_v5", "Standard_D4s_v5", "4 vCPU · 16 GB · Linux 0.1993 EUR/h")];
+        service.BrowseByKind["azureVmImage"] = [new("MicrosoftWindowsDesktop:windows-11:win11-24h2-pro:latest", "MicrosoftWindowsDesktop:windows-11:win11-24h2-pro:latest", "Windows · Windows 11 · win11-24h2-pro"), new("Canonical:ubuntu-24_04-lts:server:latest", "Canonical:ubuntu-24_04-lts:server:latest", "Linux · ubuntu-24_04-lts · server")];
+        var view = Render();
+        view.Find("[aria-label=\"Dimensione VM\"]").ParentElement!.QuerySelector("button")!.Click();
+        view.WaitForAssertion(() => Assert.Equal("azureVmSize", service.BrowseKind));
+        view.Find("[aria-label=\"Cerca risorse\"]").Input("v5 d4"); // every word, any order
+        Assert.Single(view.FindAll("article"));
+        view.Find("article button").Click();
+        Assert.Equal("Standard_D4s_v5", Value(view, "Dimensione VM"));
+        // The images: the search finds the family by its friendly name.
+        view.Find("[aria-label=\"Immagine VM\"]").ParentElement!.QuerySelector("button")!.Click();
+        view.WaitForAssertion(() => Assert.Equal("azureVmImage", service.BrowseKind));
+        view.Find("[aria-label=\"Cerca risorse\"]").Input("windows 11");
+        Assert.Single(view.FindAll("article"));
+        view.Find("article button").Click();
+        Assert.Equal("MicrosoftWindowsDesktop:windows-11:win11-24h2-pro:latest", Value(view, "Immagine VM"));
+        // Size and image are not Azure resources of the subscription: a context change never clears them.
+        OpenContext(view);
+        Field(view, "Subscription del progetto").Change("sub-2");
+        Assert.Equal("Standard_D4s_v5", Value(view, "Dimensione VM"));
+    }
+
+    [Fact]
+    public void TheShortComputerNameStartsWithoutEnvironmentAndRegion()
+    {
+        var procedure = service.Catalog[0];
+        procedure.Parameters.Add(new ProcedureParameter { Id = "vmCode", Label = "Codice VM", EnvironmentVariable = "VMCODE", Required = false });
+        procedure.Parameters.Add(new ProcedureParameter { Id = "vmName", Label = "Nome VM", EnvironmentVariable = "VMNAME", Required = false });
+        procedure.Parameters.Add(new ProcedureParameter { Id = "computerName", Label = "Nome computer", EnvironmentVariable = "CNAME", Required = false });
+        procedure.Steps[0].Parameters.AddRange(["vmCode", "vmName", "computerName"]);
+        var view = Render();
+        Field(view, "Codice VM").Change("devices");
+        // The complete VM name keeps environment and region; the short one is project + code, at most 15 characters, and has no switches.
+        var shortName = view.Find("[aria-label=\"Nome computer\"]").GetAttribute("placeholder")!;
+        var fullName = view.Find("[aria-label=\"Nome VM\"]").GetAttribute("placeholder")!;
+        Assert.True(shortName.Length <= 15, shortName);
+        Assert.Equal("testprojdevices", shortName); // the project gives way, no environment, no region
+        Assert.True(fullName.EndsWith("devicesdev" + "uks", StringComparison.OrdinalIgnoreCase) || fullName.Contains("devices"), fullName);
+        Assert.NotEqual(fullName, shortName);
+        Assert.Empty(view.FindAll("[aria-label=\"Ambiente nel nome di Nome computer\"]"));
+        Assert.Empty(view.FindAll("[aria-label=\"Region nel nome di Nome computer\"]"));
+        Assert.Empty(view.FindAll("[aria-label=\"Hash nel nome di Nome computer\"]"));
+        Assert.NotEmpty(view.FindAll("[aria-label=\"Ambiente nel nome di Nome VM\"]"));
+    }
+
+    [Fact]
+    public void TheSubnetNameIsProposedFromTheChosenSpace()
+    {
+        var procedure = service.Catalog[0];
+        procedure.Parameters.Add(new ProcedureParameter { Id = "vmSubnet", Label = "Subnet della VM", EnvironmentVariable = "VMSUBNET", Choices = ["services", "aks", "dns", "spare-5.0/24"], Default = "services" });
+        procedure.Parameters.Add(new ProcedureParameter { Id = "vmSubnetName", Label = "Nome della subnet", EnvironmentVariable = "VMSUBNETNAME", Required = false });
+        procedure.Parameters.Add(new ProcedureParameter { Id = "vmName", Label = "Nome VM", EnvironmentVariable = "VMNAME", Required = false });
+        procedure.Steps[0].Parameters.AddRange(["vmSubnet", "vmSubnetName", "vmName"]);
+        var view = Render();
+        string Placeholder() => view.Find("[aria-label=\"Nome della subnet\"]").GetAttribute("placeholder")!;
+        Assert.Equal("services", Placeholder());
+        Field(view, "Subnet della VM").Change("aks");
+        Assert.Equal("aks", Placeholder());
+        // A spare takes the name of the VM (the composed one while the field is empty).
+        Field(view, "Subnet della VM").Change("spare-5.0/24");
+        Field(view, "Nome VM").Change("web01");
+        Assert.Equal("web01", Placeholder());
+    }
+
+    [Fact]
+    public void TheVNetBlockFollowsTheEnvironmentUntilTheUserPicksOne()
+    {
+        var procedure = service.Catalog[0];
+        procedure.Parameters.Add(new ProcedureParameter { Id = "addressBlock", Label = "Blocco /21", EnvironmentVariable = "BLOCK", Choices = ["auto", "0", "8", "16", "24"], Default = "auto" });
+        procedure.Steps[0].Parameters.Add("addressBlock");
+        var view = Render();
+        OpenContext(view);
+        Assert.Equal("0", Value(view, "Blocco /21")); // dev
+        Field(view, "Ambiente del progetto").Change("prod");
+        Assert.Equal("16", Value(view, "Blocco /21"));
+        Field(view, "Ambiente del progetto").Change("stage");
+        Assert.Equal("24", Value(view, "Blocco /21"));
+        Field(view, "Ambiente del progetto").Change("none"); // no block of its own: the user chooses
+        Assert.Equal("auto", Value(view, "Blocco /21"));
+        // A block picked by hand is kept when the environment changes.
+        Field(view, "Blocco /21").Change("8");
+        Field(view, "Ambiente del progetto").Change("prod");
+        Assert.Equal("8", Value(view, "Blocco /21"));
+    }
+
+    [Fact]
     public void DeduceReplacesAnEnrollmentGroupThatNoLongerExistsWithTheOnlyOneOfTheDps()
     {
         var procedure = service.Catalog[0];

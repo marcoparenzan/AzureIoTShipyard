@@ -73,4 +73,19 @@ Il nome è una comodità, i **tag** sono l'informazione formale. Ogni risorsa cr
 
 Il form usa i tag per **dedurre** i campi: «Deduci dai tag» (intestazione di «Configurazione del progetto») cerca in Azure le risorse con `project=<progetto>`, scarta quelle con altro ambiente o altra region e compila i campi **vuoti** che hanno **un solo** candidato dello stesso tipo e ruolo. I resource group seguono le risorse trovate. Con più candidati non sceglie: lo segnala. Non sovrascrive mai un valore già presente.
 
-Limiti: le risorse create prima di questa convenzione non hanno i tag completi, e rete e VM per ora usano ancora solo `project`, `environment` e `managedBy`.
+Limiti: le risorse create prima di questa convenzione non hanno i tag completi.
+
+## Codice di VNet e di VM (secondo livello)
+
+Ogni VNet del progetto ha il suo resource group, e ogni VM ha il suo. Il **codice** (`vnetCode`, `vmCode`) è il secondo livello del progetto, come la rete locale sotto un sito: entra nel nome subito dopo il progetto, `<progetto><codice><ambiente><region>`.
+
+| Risorsa | Codice | Esempio (progetto `thing26`, codice `hub` / `web01`) |
+|---|---|---|
+| Resource group della VNet | `vnetCode` | `thing26hubdevuks` |
+| VNet, VPN, gateway, Bastion | `vnetCode` + ruolo | `thing26hubvnetdevuks`, `thing26hubbastiondevuks` |
+| Resource group della VM | `vmCode` | `thing26web01devuks` |
+| VM (risorsa Azure, fino a 64 caratteri) | `vmCode`, senza ruolo | `thing26web01devuks` |
+| Nome computer (corto, 15 caratteri per Windows) | `vmCode`, senza ruolo | `thing26web01dev` |
+| NIC | `vmCode` + ruolo | `thing26web01nicdevuks` |
+
+Il nome della VM è quello completo; il nome computer è la sua forma corta: progetto + codice, senza ambiente e region (`thing26devices`; i flag si possono riattivare) e, se ancora oltre i 15 caratteri, il progetto cede per primo. Si correggono a mano entrambi. Il resource group non porta mai il ruolo, ma porta il codice: il codice dice *quale* VNet o VM, non *che cosa* è. Il codice della VNet predefinito è `vnet` (un codice uguale al ruolo non viene ripetuto: `thing26vnetdevuks`). Svuotato, i nomi restano quelli di prima (un solo resource group di rete). I tag aggiungono `addressSpace=<CIDR>` alla VNet, `vnet=<nome VNet>` e `subnet=<services|spare-…>` alla VM, e `code=<codice>` (con `module=vnet` o `module=vm` sulle risorse); il resource group ha solo `code`. «Deduci dai tag» legge `code`: con un codice nel campo trova il resource group (o la risorsa) con quel tag; senza codice, se ce n'è più d'uno, non sceglie. Lo stesso schema vale per i private endpoint futuri: il codice del servizio a cui puntano.

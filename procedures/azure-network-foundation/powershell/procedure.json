@@ -9,18 +9,9 @@
   ],
   "operations": [
     {
-      "id": "plan",
-      "name": "Piano e naming",
-      "description": "Calcola nomi e CIDR e verifica il piano, senza creare risorse.",
-      "actions": [
-        "02"
-      ],
-      "destructive": false
-    },
-    {
       "id": "vnet",
-      "name": "Crea VNet e subnet",
-      "description": "Piano, VNet e subnet.",
+      "name": "Crea VNet",
+      "description": "Mostra il piano e i nomi calcolati (step 02), poi crea la VNet con la subnet dns: le altre subnet nascono quando servono.",
       "actions": [
         "02",
         "03"
@@ -42,10 +33,8 @@
     {
       "id": "bastion",
       "name": "Crea Azure Bastion",
-      "description": "VNet e Azure Bastion.",
+      "description": "Azure Bastion su una VNet esistente: Developer (nessun IP pubblico, nessuna subnet), Basic o Standard.",
       "actions": [
-        "02",
-        "03",
         "08"
       ],
       "destructive": false
@@ -58,6 +47,15 @@
         "09"
       ],
       "destructive": false
+    },
+    {
+      "id": "cleanup",
+      "name": "Rimuovi subnet vuote del piano",
+      "description": "Elimina le subnet del piano (aks, services, GatewaySubnet, AzureBastionSubnet) che esistono ma non hanno risorse collegate. dns resta sempre. Quelle in uso non vengono toccate.",
+      "actions": [
+        "10"
+      ],
+      "destructive": true
     }
   ],
   "documentation": "../README.md",
@@ -114,6 +112,39 @@
       "description": "Default: region del progetto, sovrascrivibile per questa operazione. Regione usata per deployment e suffisso di tutti i nomi.",
       "environmentVariable": "SHIPYARD_REGION",
       "browse": "azureLocation"
+    },
+    {
+      "id": "addressFamily",
+      "label": "Indirizzi della VNet: famiglia",
+      "description": "10.x, 172.16-31.x oppure 192.168.x. La VNet e un /21 per ambiente: altro ambiente, altra VNet.",
+      "environmentVariable": "SHIPYARD_ADDRESS_FAMILY",
+      "choices": [
+        "10",
+        "172",
+        "192.168"
+      ],
+      "default": "10"
+    },
+    {
+      "id": "addressSecond",
+      "label": "Secondo ottetto (10.x o 172.x)",
+      "description": "Per 10.x un valore 0-255 (vuoto = 15); per 172.x un valore 16-31 (vuoto = 16); ignorato per 192.168.",
+      "environmentVariable": "SHIPYARD_ADDRESS_SECOND",
+      "required": false
+    },
+    {
+      "id": "addressBlock",
+      "label": "Blocco /21 (terzo ottetto)",
+      "description": "0, 8, 16 o 24: la VNet e <famiglia>.<secondo>.<blocco>.0/21. auto = dev 0, test 8, prod 16, stage 24; per 'nessuno' e custom va scelto.",
+      "environmentVariable": "SHIPYARD_ADDRESS_BLOCK",
+      "choices": [
+        "auto",
+        "0",
+        "8",
+        "16",
+        "24"
+      ],
+      "default": "auto"
     },
     {
       "id": "vnetPrefix",
@@ -175,29 +206,29 @@
       "secret": true
     },
     {
-      "id": "networkResourceGroup",
-      "label": "Resource group di rete (esistente o nuovo)",
-      "description": "Vuoto = nome composto <progetto><ambiente><region>. Selezionare un resource group esistente con Sfoglia oppure digitarne uno nuovo: viene creato se non esiste.",
-      "environmentVariable": "SHIPYARD_NETWORK_RESOURCE_GROUP",
-      "browse": "azureResourceGroup",
-      "required": false
+      "id": "vnetCode",
+      "label": "Codice VNet",
+      "description": "Secondo livello del progetto: ogni VNet ha il suo resource group. Entra nel nome del resource group e delle risorse di rete (<progetto><codice><ambiente><region>) e nel tag code. Predefinito 'vnet' (la VNet unica del progetto); il codice uguale al ruolo non viene ripetuto nei nomi.",
+      "environmentVariable": "SHIPYARD_VNET_CODE",
+      "default": "vnet"
     },
     {
-      "id": "computeResourceGroup",
-      "label": "Resource group delle VM (esistente o nuovo)",
-      "description": "Vuoto = nome composto <progetto><ambiente><region>. Selezionare un resource group esistente con Sfoglia oppure digitarne uno nuovo: viene creato se non esiste.",
-      "environmentVariable": "SHIPYARD_COMPUTE_RESOURCE_GROUP",
+      "id": "networkResourceGroup",
+      "label": "Resource group della VNet (esistente o nuovo)",
+      "description": "Vuoto = nome composto <progetto><codice VNet><ambiente><region>. Selezionare un resource group esistente con Sfoglia oppure digitarne uno nuovo: viene creato se non esiste.",
+      "environmentVariable": "SHIPYARD_NETWORK_RESOURCE_GROUP",
       "browse": "azureResourceGroup",
       "required": false
     },
     {
       "id": "bastionSku",
       "label": "SKU Azure Bastion",
-      "description": "Basic crea un host dedicato con subnet e IP pubblico Standard.",
+      "description": "Basic crea un host dedicato con AzureBastionSubnet (/26) e IP pubblico Standard. Developer non usa ne' IP pubblico ne' AzureBastionSubnet: gratuito, ma si apre solo dal portale, una VM alla volta, e solo in alcune region.",
       "environmentVariable": "SHIPYARD_BASTION_SKU",
       "choices": [
         "Basic",
-        "Standard"
+        "Standard",
+        "Developer"
       ],
       "default": "Basic"
     },
@@ -246,7 +277,7 @@
     {
       "id": "bastionPublicIpName",
       "label": "Nome IP pubblico Bastion",
-      "description": "Vuoto = nome composto <progetto>-bastion-pip[-<region>]. Il nome proposto si puo'' modificare.",
+      "description": "Solo per Basic e Standard; Developer non usa un IP pubblico. Vuoto = nome composto <progetto>-bastion-pip[-<region>]. Il nome proposto si puo'' modificare.",
       "environmentVariable": "SHIPYARD_BASTION_PUBLIC_IP_NAME",
       "required": false
     }
@@ -282,19 +313,16 @@
         "environment",
         "environmentKey",
         "region",
+        "vnetCode",
         "networkResourceGroup",
-        "computeResourceGroup",
+        "addressFamily",
+        "addressSecond",
+        "addressBlock",
         "vnetPrefix",
         "servicesPrefix",
         "gatewayPrefix",
         "bastionPrefix",
-        "vnetName",
-        "vpnPublicIpName",
-        "vpnGatewayName",
-        "localGatewayName",
-        "vpnConnectionName",
-        "bastionName",
-        "bastionPublicIpName"
+        "vnetName"
       ],
       "arguments": [
         "-StepId",
@@ -303,28 +331,25 @@
     },
     {
       "id": "03",
-      "name": "VNet e subnet",
-      "description": "Crea resource group di rete, VNet, services, GatewaySubnet e AzureBastionSubnet.",
-      "expectedResult": "La fondazione di rete e disponibile senza subnet sovrapposte.",
+      "name": "VNet",
+      "description": "Crea il resource group della VNet, la VNet e la subnet dns (sempre presente). Le altre subnet il piano le propone e nascono quando servono.",
+      "expectedResult": "La VNet esiste con la subnet dns; aks, services, GatewaySubnet e AzureBastionSubnet restano proposte.",
       "script": "procedure.ps1",
       "parameters": [
         "projectName",
         "environment",
         "environmentKey",
         "region",
+        "vnetCode",
         "networkResourceGroup",
-        "computeResourceGroup",
+        "addressFamily",
+        "addressSecond",
+        "addressBlock",
         "vnetPrefix",
         "servicesPrefix",
         "gatewayPrefix",
         "bastionPrefix",
-        "vnetName",
-        "vpnPublicIpName",
-        "vpnGatewayName",
-        "localGatewayName",
-        "vpnConnectionName",
-        "bastionName",
-        "bastionPublicIpName"
+        "vnetName"
       ],
       "arguments": [
         "-StepId",
@@ -338,7 +363,7 @@
     {
       "id": "04",
       "name": "VPN Gateway",
-      "description": "Crea IP pubblico Standard statico e VPN Gateway RouteBased con SKU AZ.",
+      "description": "Crea IP pubblico Standard statico e VPN Gateway RouteBased con SKU AZ. Crea anche la GatewaySubnet del piano.",
       "expectedResult": "Il gateway Azure dispone di un IP pubblico.",
       "tips": [
         "La creazione puo richiedere 30-45 minuti."
@@ -349,16 +374,12 @@
         "environment",
         "environmentKey",
         "region",
+        "vnetCode",
         "networkResourceGroup",
-        "computeResourceGroup",
         "vpnGatewaySku",
         "vnetName",
         "vpnPublicIpName",
-        "vpnGatewayName",
-        "localGatewayName",
-        "vpnConnectionName",
-        "bastionName",
-        "bastionPublicIpName"
+        "vpnGatewayName"
       ],
       "arguments": [
         "-StepId",
@@ -379,18 +400,15 @@
         "environment",
         "environmentKey",
         "region",
+        "vnetCode",
         "networkResourceGroup",
-        "computeResourceGroup",
         "remoteGatewayIp",
         "remotePrefixes",
         "vpnSharedKey",
         "vnetName",
-        "vpnPublicIpName",
         "vpnGatewayName",
         "localGatewayName",
-        "vpnConnectionName",
-        "bastionName",
-        "bastionPublicIpName"
+        "vpnConnectionName"
       ],
       "arguments": [
         "-StepId",
@@ -403,7 +421,7 @@
     {
       "id": "08",
       "name": "Azure Bastion",
-      "description": "Crea IP pubblico Standard e host Bastion nella subnet dedicata.",
+      "description": "Azure Bastion su una VNet gia' creata (nessun piano da scegliere). Developer: solo l'host, senza IP pubblico e senza subnet dedicata. Basic/Standard: AzureBastionSubnet (almeno /26), IP pubblico Standard e host.",
       "expectedResult": "La VM e amministrabile dal portale senza esporre RDP su Internet.",
       "script": "procedure.ps1",
       "parameters": [
@@ -411,14 +429,10 @@
         "environment",
         "environmentKey",
         "region",
+        "vnetCode",
         "networkResourceGroup",
-        "computeResourceGroup",
-        "bastionSku",
         "vnetName",
-        "vpnPublicIpName",
-        "vpnGatewayName",
-        "localGatewayName",
-        "vpnConnectionName",
+        "bastionSku",
         "bastionName",
         "bastionPublicIpName"
       ],
@@ -427,7 +441,7 @@
         "08"
       ],
       "dependsOn": [
-        "03"
+        "01"
       ]
     },
     {
@@ -441,8 +455,11 @@
         "environment",
         "environmentKey",
         "region",
+        "vnetCode",
         "networkResourceGroup",
-        "computeResourceGroup",
+        "addressFamily",
+        "addressSecond",
+        "addressBlock",
         "vnetPrefix",
         "servicesPrefix",
         "gatewayPrefix",
@@ -462,6 +479,30 @@
       "dependsOn": [
         "01"
       ]
+    },
+    {
+      "id": "10",
+      "name": "Rimuovi subnet vuote del piano",
+      "description": "Elimina le subnet del piano (aks, services, GatewaySubnet, AzureBastionSubnet) che esistono ma non hanno risorse collegate. dns resta sempre. Quelle in uso non vengono toccate.",
+      "expectedResult": "Restano solo le subnet usate.",
+      "script": "procedure.ps1",
+      "arguments": [
+        "-StepId",
+        "10"
+      ],
+      "parameters": [
+        "projectName",
+        "environment",
+        "environmentKey",
+        "region",
+        "vnetCode",
+        "networkResourceGroup",
+        "vnetName"
+      ],
+      "dependsOn": [
+        "01"
+      ],
+      "destructive": true
     }
   ]
 }

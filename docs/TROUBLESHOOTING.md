@@ -165,7 +165,7 @@ az version
 
 ### Il gruppo esiste ma usa ancora la chiave simmetrica
 
-**Causa:** il gruppo e' stato creato prima del passaggio all'attestation X.509: la registrazione con certificato di bootstrap viene rifiutata.
+**Causa:** il gruppo e' stato creato prima del passaggio all'attestation X.509: la registrazione con certificato di bootstrap viene rifiutata. `az iot dps enrollment-group create` non sovrascrive (`409202 EnrollmentGroup already exists`): lo step di creazione riconosce il gruppo esistente e si ferma con il comando di eliminazione; con un gruppo gia' X.509 termina senza errori.
 
 **Correzione:** eliminare il gruppo (`az iot dps enrollment-group delete --dps-name <dps> --resource-group <rg> --enrollment-id <id> --auth-type login`) e ricrearlo con Certificati, operazione «Crea solo l'enrollment group». I device registrati con la chiave simmetrica devono essere registrati di nuovo.
 

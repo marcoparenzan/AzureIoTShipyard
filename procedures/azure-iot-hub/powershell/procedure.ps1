@@ -196,6 +196,21 @@ function Invoke-Step07 {
     else { Write-Host "Uso la CA di bootstrap esistente: $($bootstrapCa.CertificatePath)" -ForegroundColor Cyan }
     Write-Host 'Proteggere bootstrap-ca-private-key.pem: firma i certificati con cui i device si presentano a DPS.' -ForegroundColor Yellow
 
+    # 'create' non sovrascrive (409202): un gruppo esistente si riconosce dal tipo di attestation.
+    # Con attestation X.509 lo step e' gia' soddisfatto; con la chiave simmetrica va eliminato dall'utente.
+    $existingGroup = Invoke-AzNative -Arguments @(
+        'iot', 'dps', 'enrollment-group', 'show', '--dps-name', $dpsName, '--resource-group', $resourceGroup,
+        '--enrollment-id', $enrollmentId, '--auth-type', 'key', '--query', 'attestation.type', '--output', 'tsv'
+    ) -Quiet
+    if ($existingGroup.ExitCode -eq 0 -and -not [string]::IsNullOrWhiteSpace($existingGroup.Text)) {
+        $attestationType = $existingGroup.Text.Trim()
+        if ($attestationType -match 'x509') {
+            Write-Host "L'enrollment group '$enrollmentId' esiste gia' con attestation X.509: niente da creare." -ForegroundColor Green
+            return
+        }
+        throw "L'enrollment group '$enrollmentId' esiste gia' con attestation '$attestationType' (non X.509) e non puo' essere sovrascritto. Eliminarlo e rieseguire lo step: az iot dps enrollment-group delete --dps-name $dpsName --resource-group $resourceGroup --enrollment-id $enrollmentId --auth-type key. I device registrati con la chiave simmetrica andranno registrati di nuovo."
+    }
+
     Invoke-Az iot dps enrollment-group create --dps-name $dpsName --resource-group $resourceGroup --enrollment-id $enrollmentId --auth-type key --certificate-path $bootstrapCa.CertificatePath --allocation-policy hashed --adr-namespace $namespaceName --adr-ca-name $issuingCaName --adr-cert-policy-name $policyName
 }
 

@@ -260,6 +260,101 @@ function New-ShipyardSelfSignedCertificate {
     finally { $key.Dispose() }
 }
 
+function Get-ShipyardBootstrapCaDirectory {
+    # La CA di bootstrap e' una sola per progetto: il suo certificato va sul
+    # gruppo DPS, la chiave firma i certificati di bootstrap dei device.
+    $configurationRoot = Get-ShipyardValue AZURE_IOT_SHIPYARD_CONFIG_PATH
+    $directory = Join-Path $configurationRoot (Join-Path 'certificates' '_bootstrap-ca')
+    [IO.Directory]::CreateDirectory($directory) | Out-Null
+    return $directory
+}
+
+function Get-ShipyardBootstrapCa {
+    # Restituisce la CA di bootstrap, creandola se manca (ECC P-384, SHA-384).
+    # Una CA esistente non viene mai rigenerata: le sue firme sono gia' sul gruppo DPS.
+    param([int]$ValidDays = 1825)
+
+    $directory = Get-ShipyardBootstrapCaDirectory
+    $certificatePath = Join-Path $directory 'bootstrap-ca.pem'
+    $keyPath = Join-Path $directory 'bootstrap-ca-private-key.pem'
+    $created = $false
+    if (-not ([IO.File]::Exists($certificatePath) -and [IO.File]::Exists($keyPath))) {
+        if ([IO.File]::Exists($certificatePath) -or [IO.File]::Exists($keyPath)) {
+            throw "CA di bootstrap incompleta in '$directory': servono sia bootstrap-ca.pem sia bootstrap-ca-private-key.pem. Ripristinare la coppia o spostare entrambi i file altrove."
+        }
+        $curve = [Security.Cryptography.ECCurve]::CreateFromFriendlyName('nistP384')
+        $key = [Security.Cryptography.ECDsa]::Create($curve)
+        try {
+            $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                [Security.Cryptography.X509Certificates.X500DistinguishedName]::new('CN=Shipyard Bootstrap CA'),
+                $key, [Security.Cryptography.HashAlgorithmName]::SHA384
+            )
+            $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($true, $false, 0, $true))
+            $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new(
+                [Security.Cryptography.X509Certificates.X509KeyUsageFlags]::KeyCertSign -bor [Security.Cryptography.X509Certificates.X509KeyUsageFlags]::CrlSign, $true))
+            $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509SubjectKeyIdentifierExtension]::new($request.PublicKey, $false))
+            $certificate = $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddDays($ValidDays))
+            try {
+                Write-ShipyardPemFile -Path $keyPath -Label 'PRIVATE KEY' -Bytes $key.ExportPkcs8PrivateKey()
+                Write-ShipyardPemFile -Path $certificatePath -Label 'CERTIFICATE' -Bytes $certificate.RawData
+                $created = $true
+            }
+            finally { $certificate.Dispose() }
+        }
+        finally { $key.Dispose() }
+    }
+    return [pscustomobject]@{ CertificatePath = $certificatePath; KeyPath = $keyPath; Created = $created }
+}
+
+function New-ShipyardBootstrapDeviceCertificate {
+    # Certificato di bootstrap del device (client auth, CN = registration ID),
+    # firmato dalla CA di bootstrap. Serve solo a presentarsi a DPS: il certificato
+    # operativo arriva poi dalla CA ADR tramite CSR.
+    param(
+        [Parameter(Mandatory)][string]$DeviceId,
+        [Parameter(Mandatory)][string]$OutputDirectory,
+        [int]$ValidDays = 30
+    )
+
+    $ca = Get-ShipyardBootstrapCa
+    $issuer = [Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem(
+        [IO.File]::ReadAllText($ca.CertificatePath), [IO.File]::ReadAllText($ca.KeyPath))
+    try {
+        if ([DateTime]::UtcNow.AddDays($ValidDays) -gt $issuer.NotAfter.ToUniversalTime()) {
+            throw "La CA di bootstrap scade il $($issuer.NotAfter.ToString('yyyy-MM-dd')): troppo presto per un certificato di $ValidDays giorni."
+        }
+        $curve = [Security.Cryptography.ECCurve]::CreateFromFriendlyName('nistP384')
+        $key = [Security.Cryptography.ECDsa]::Create($curve)
+        try {
+            $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                [Security.Cryptography.X509Certificates.X500DistinguishedName]::new("CN=$DeviceId"),
+                $key, [Security.Cryptography.HashAlgorithmName]::SHA384
+            )
+            $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false, $false, 0, $true))
+            $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new(
+                [Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature, $true))
+            $usages = [Security.Cryptography.OidCollection]::new()
+            [void]$usages.Add([Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.2'))
+            $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($usages, $false))
+            $serial = [byte[]]::new(16)
+            [Security.Cryptography.RandomNumberGenerator]::Fill($serial)
+            $serial[0] = $serial[0] -band 0x7F
+            $certificate = $request.Create(
+                $issuer, [DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddDays($ValidDays), $serial)
+            try {
+                $keyPath = Join-Path $OutputDirectory 'bootstrap-private-key.pem'
+                $certificatePath = Join-Path $OutputDirectory 'bootstrap-certificate.pem'
+                Write-ShipyardPemFile -Path $keyPath -Label 'PRIVATE KEY' -Bytes $key.ExportPkcs8PrivateKey()
+                Write-ShipyardPemFile -Path $certificatePath -Label 'CERTIFICATE' -Bytes $certificate.RawData
+                return [pscustomobject]@{ KeyPath = $keyPath; CertificatePath = $certificatePath; Thumbprint = $certificate.Thumbprint }
+            }
+            finally { $certificate.Dispose() }
+        }
+        finally { $key.Dispose() }
+    }
+    finally { $issuer.Dispose() }
+}
+
 function Get-ShipyardCertificateThumbprint {
     # Uniforma PEM, DER e contenitori PFX/P12 in una X509Certificate2 temporanea.
     param(

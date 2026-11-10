@@ -179,7 +179,7 @@ function Invoke-Step02 {
     $authMethod = Get-ShipyardValue SHIPYARD_DEVICE_AUTH_METHOD
 
     if ($authMethod -eq 'x509_ca') {
-        # Modalita ADR: enrollment simmetrico per onboarding, CSR per ottenere
+        # Modalita ADR: enrollment X.509 (certificato di bootstrap) per onboarding, CSR per ottenere
         # il certificato operativo che il device userà con IoT Hub.
         $dpsName = Get-ShipyardValue SHIPYARD_DPS_NAME
         $enrollmentId = Get-ShipyardValue SHIPYARD_DPS_ENROLLMENT_ID
@@ -240,12 +240,16 @@ function Invoke-Step02 {
         Write-Host "Genero chiave privata ECC P-384 e CSR SHA-384 con subject CN=$deviceId..." -ForegroundColor Cyan
         $material = New-ShipyardCertificateSigningRequest -DeviceId $deviceId -OutputDirectory $outputDirectory
 
+        Write-Host "Genero il certificato di bootstrap (firmato dalla CA di bootstrap) con CN=$deviceId..." -ForegroundColor Cyan
+        $bootstrap = New-ShipyardBootstrapDeviceCertificate -DeviceId $deviceId -OutputDirectory $outputDirectory
+
         Write-Host "Richiedo a DPS il certificato operativo emesso dalla CA ADR..." -ForegroundColor Cyan
         $registration = Invoke-AzNative -Arguments @(
             'iot', 'device', 'registration', 'create',
             '--dps-name', $dpsName, '--resource-group', $resourceGroup,
-            '--registration-id', $deviceId, '--group-id', $enrollmentId,
-            '--compute-key', '--auth-type', 'login', '--csr', $material.CsrPath,
+            '--registration-id', $deviceId,
+            '--certificate-file-path', $bootstrap.CertificatePath, '--key-file-path', $bootstrap.KeyPath,
+            '--auth-type', 'login', '--csr', $material.CsrPath,
             '--timeout', '120', '--output', 'json'
         ) -Quiet
         if ($registration.ExitCode -ne 0) {

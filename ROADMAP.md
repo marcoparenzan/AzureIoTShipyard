@@ -147,6 +147,7 @@ Da collaudare sulla VM, in ordine:
 
 ## Device snellito sui certificati (fatto)
 
+- L'enrollment group DPS usa attestation X.509 (novembre 2026) al posto della chiave simmetrica: CA di bootstrap locale per progetto in `certificates/_bootstrap-ca/`, certificato di bootstrap per device firmato da quella CA, registrazione con `--certificate-file-path`/`--key-file-path` e `--csr`. Verificato solo il lato locale (CA, leaf, catena); la creazione del gruppo e la registrazione contro Azure vanno provate sulla VM.
 - `azure-iot-hub-device` non genera più il certificato self-signed: `certificateSource` ammette solo `existing_certificate` e `manual_thumbprint`, il parametro `certificateValidDays` è stato rimosso. Senza certificato selezionato lo step spiega di eseguire prima la procedura Certificati; lo stesso rimando compare se per `x509_ca` manca l'enrollment group.
 - La CSR e la chiave ECC P-384 del metodo `x509_ca` restano nello step 02: sono specifiche del device e il certificato leaf lo emette DPS.
 - Impatto: impostazioni salvate con `certificateSource=generate` non sono più valide e vanno riselezionate.

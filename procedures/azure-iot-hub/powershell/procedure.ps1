@@ -155,7 +155,7 @@ function Invoke-Step06 {
 }
 
 function Invoke-Step07 {
-    # L'enrollment group usa una credenziale bootstrap e riferisce ICA/policy ADR
+    # L'enrollment group usa attestation X.509 (CA di bootstrap) e riferisce ICA/policy ADR
     # per l'emissione del certificato operativo richiesto tramite CSR.
     $resourceGroup = Get-ShipyardValue SHIPYARD_IOTHUB_RESOURCE_GROUP
     $dpsName = Get-ShipyardValue SHIPYARD_DPS_NAME
@@ -188,7 +188,15 @@ function Invoke-Step07 {
         throw "Certificate policy '$policyName' non trovata sotto la ICA '$issuingCaName'. Policy disponibili: $availableNames. Selezionare la stessa policy creata dalla procedura Azure IoT ADR."
     }
 
-    Invoke-Az iot dps enrollment-group create --dps-name $dpsName --resource-group $resourceGroup --enrollment-id $enrollmentId --auth-type key --allocation-policy hashed --adr-namespace $namespaceName --adr-ca-name $issuingCaName --adr-cert-policy-name $policyName
+    # Attestation con certificato X.509: DPS valida il certificato di bootstrap del
+    # device contro la CA di bootstrap locale (creata una sola volta per progetto).
+    # '--auth-type key' qui riguarda solo l'accesso data-plane del comando, non l'attestation.
+    $bootstrapCa = Get-ShipyardBootstrapCa
+    if ($bootstrapCa.Created) { Write-Host "Creata la CA di bootstrap: $($bootstrapCa.CertificatePath)" -ForegroundColor Green }
+    else { Write-Host "Uso la CA di bootstrap esistente: $($bootstrapCa.CertificatePath)" -ForegroundColor Cyan }
+    Write-Host 'Proteggere bootstrap-ca-private-key.pem: firma i certificati con cui i device si presentano a DPS.' -ForegroundColor Yellow
+
+    Invoke-Az iot dps enrollment-group create --dps-name $dpsName --resource-group $resourceGroup --enrollment-id $enrollmentId --auth-type key --certificate-path $bootstrapCa.CertificatePath --allocation-policy hashed --adr-namespace $namespaceName --adr-ca-name $issuingCaName --adr-cert-policy-name $policyName
 }
 
 function Invoke-Step08 {

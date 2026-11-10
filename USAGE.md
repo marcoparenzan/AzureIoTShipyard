@@ -138,7 +138,7 @@ Questa sezione e' il riferimento operativo breve. La spiegazione completa di onb
 
 Lo step `02 - Crea device e credenziali` propone tre metodi:
 
-- `x509_ca`: genera localmente una chiave ECC P-384 e una CSR SHA-384 con `CN=<deviceId>`, quindi usa DPS e l'enrollment group ADR per richiedere il certificato operativo. Salva chiave, CSR, risposta DPS e catena emessa nel catalogo `certificates/<device-id>/<timestamp>/`.
+- `x509_ca`: genera localmente una chiave ECC P-384 e una CSR SHA-384 con `CN=<deviceId>` e un certificato di bootstrap firmato dalla CA di bootstrap locale (`certificates/_bootstrap-ca/`, creata con l'enrollment group), quindi usa DPS e l'enrollment group ADR (attestation X.509) per richiedere il certificato operativo. Salva chiave, CSR, risposta DPS e catena emessa nel catalogo `certificates/<device-id>/<timestamp>/`.
 - `x509_thumbprint`: permette di generare un certificato self-signed, selezionare un certificato esistente dal catalogo oppure inserire manualmente le impronte. Quando si seleziona un file, Shipyard ne calcola il thumbprint: IoT Hub riceve soltanto l'impronta, non il certificato o la chiave privata.
 - `shared_private_key`: crea la device identity con chiavi simmetriche gestite dallo Hub.
 

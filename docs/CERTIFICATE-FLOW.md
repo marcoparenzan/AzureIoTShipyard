@@ -11,7 +11,9 @@ Nel flusso ADR il device usa:
 1. una credenziale di onboarding per autenticarsi a DPS;
 2. un certificato operativo emesso dalla issuing CA ADR per autenticarsi a IoT Hub.
 
-Shipyard usa un enrollment group con chiave simmetrica come bootstrap. Azure CLI recupera la chiave del gruppo con Microsoft Entra, deriva la chiave specifica del device e invia la richiesta di registrazione insieme alla CSR. La chiave privata associata alla CSR non lascia il computer.
+Shipyard usa un enrollment group con attestation a certificato X.509 come bootstrap. Una **CA di bootstrap** locale (ECC P-384, una per progetto, in `certificates\_bootstrap-ca\` nella configuration root) viene creata alla prima creazione del gruppo e il suo certificato (`bootstrap-ca.pem`) viene caricato sul gruppo con `--certificate-path`. Per ogni device Shipyard genera un certificato di bootstrap (`CN=<deviceId>`, client auth, 30 giorni) firmato da quella CA; DPS lo valida contro il gruppo e la richiesta di registrazione include la CSR. Le chiavi private (`bootstrap-ca-private-key.pem`, `bootstrap-private-key.pem`, `device-private-key.pem`) non lasciano il computer.
+
+La CA di bootstrap non ha niente a che fare con la Root e la Issuing CA ADR: le chiavi di queste ultime sono gestite da Azure e non possono firmare certificati di bootstrap. Il certificato di bootstrap serve solo a presentarsi a DPS; per parlare con IoT Hub il device usa il certificato operativo emesso dalla CA ADR.
 
 ```text
 Device/Shipyard                    Azure
@@ -61,8 +63,9 @@ E' il flusso ADR completo:
 3. verifica RBAC data-plane DPS;
 4. genera una chiave ECDSA NIST P-384;
 5. genera una CSR PKCS #10 firmata SHA-384 con `CN=<deviceId>`;
-6. esegue la registrazione DPS con `--csr`;
-7. conserva la risposta originale e prova a esportare gli elementi X.509 riconoscibili.
+6. genera il certificato di bootstrap del device, firmato dalla CA di bootstrap;
+7. esegue la registrazione DPS autenticandosi con il certificato di bootstrap (`--certificate-file-path`/`--key-file-path`) e con `--csr`;
+8. conserva la risposta originale e prova a esportare gli elementi X.509 riconoscibili.
 
 Il `CN` deve coincidere esattamente con il registration ID. Il certificato e' emesso dalla policy ADR collegata all'enrollment group: non si passa direttamente il nome della CA al comando di registrazione.
 

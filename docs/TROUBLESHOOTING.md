@@ -163,6 +163,18 @@ az version
 
 **Correzione:** sfogliare gli enrollment group del DPS selezionato. Il browse usa l'accesso disponibile per la lettura; il provisioning usa Microsoft Entra per il bootstrap.
 
+### Il gruppo esiste ma usa ancora la chiave simmetrica
+
+**Causa:** il gruppo e' stato creato prima del passaggio all'attestation X.509: la registrazione con certificato di bootstrap viene rifiutata.
+
+**Correzione:** eliminare il gruppo (`az iot dps enrollment-group delete --dps-name <dps> --resource-group <rg> --enrollment-id <id> --auth-type login`) e ricrearlo con Certificati, operazione «Crea solo l'enrollment group». I device registrati con la chiave simmetrica devono essere registrati di nuovo.
+
+### `bootstrap-ca.pem` e chiave: CA di bootstrap incompleta
+
+**Causa:** in `certificates\_bootstrap-ca\` c'e' solo uno dei due file. Shipyard non rigenera la CA, perche' il suo certificato e' gia' sul gruppo DPS.
+
+**Correzione:** ripristinare la coppia. Se la chiave e' persa, spostare il certificato rimasto, eliminare e ricreare il gruppo (la nuova CA va caricata sul gruppo).
+
 ### `401002 Authorization failed` sul DPS
 
 **Causa:** Owner/Contributor ARM non autorizzano le service API DPS.

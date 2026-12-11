@@ -7,9 +7,11 @@ Requirements: .NET 11 SDK. No other dependency (the Azure CLI is optional, used 
 ```powershell
 dotnet build src/AzureIoT/AzureIoT.RestCore
 dotnet test  src/AzureIoT/AzureIoT.RestCore.Tests
+dotnet build src/AzureIoT/AzureIoT.Pki
+dotnet test  src/AzureIoT/AzureIoT.Pki.Tests
 ```
 
-Use and reference: [docs/api/RESTCORE.md](docs/api/RESTCORE.md).
+Use and reference: [docs/api/RESTCORE.md](docs/api/RESTCORE.md), [docs/api/PKI.md](docs/api/PKI.md).
 
 ## Desktop Windows Forms / Blazor Hybrid
 

@@ -35,5 +35,6 @@ Una procedura rappresenta un tipo di risorsa e può dichiarare `order` (posizion
 
 - `AzureIoT.RestCore`: the REST foundation. It covers Entra ID tokens without MSAL, IoT Hub/DPS SAS, the HTTP pipeline (retries, dry run, redaction, observer/recorder), ARM resource ids, long-running operations and paging. It has no package dependencies. Details: [docs/api/RESTCORE.md](docs/api/RESTCORE.md).
 - `AzureIoT.RestCore.Tests`: offline tests (fake HTTP handler and clock).
-- Coming next, as defined in [docs/PLAN.md](docs/PLAN.md): `AzureIoT.Pki`, `AzureIoT.Rest`, `AzureIoT.Device`, then the scenarios. The Console and Desktop will move from the PowerShell runner to the scenarios one procedure at a time.
+- `AzureIoT.Pki` (+ `.Tests`): local PKI. It covers P-384 CAs, bootstrap credentials, CSRs, verification certificates, ADR issued chains, chain validation with the ADR-extension tolerance, and signed payloads. It makes no Azure call. Details: [docs/api/PKI.md](docs/api/PKI.md).
+- Coming next, as defined in [docs/PLAN.md](docs/PLAN.md): `AzureIoT.Rest`, `AzureIoT.Device`, then the scenarios. The Console and Desktop will move from the PowerShell runner to the scenarios one procedure at a time.
 - The projects under `src/AzureIoT/` share `src/AzureIoT/Directory.Build.props` (net11.0, warnings as errors, MIT, build output in `D:\Dev\BuildArtifacts\AzureIoTShipyard\`).

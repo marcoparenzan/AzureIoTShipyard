@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/AzureIoT/">
+    <Project Path="AzureIoT/AzureIoT.Pki/AzureIoT.Pki.csproj" />
+    <Project Path="AzureIoT/AzureIoT.Pki.Tests/AzureIoT.Pki.Tests.csproj" />
     <Project Path="AzureIoT/AzureIoT.RestCore/AzureIoT.RestCore.csproj" />
     <Project Path="AzureIoT/AzureIoT.RestCore.Tests/AzureIoT.RestCore.Tests.csproj" />
   </Folder>

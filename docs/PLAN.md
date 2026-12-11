@@ -1,6 +1,6 @@
 # AzureIoTHarness — plan: Shipyard as the reference, REST libraries, Fabric RTI
 
-Status: **Phase 0 and Phase 1 done** (2026-12-11; Phase 1 verified offline and with a read-only live check, see `OPENPOINTS.md`) (inventory: [`api/INVENTORY.md`](api/INVENTORY.md)), nothing else started (2026-12-11). Decisions still open are listed in [§9](#9-open-decisions).
+Status: **Phases 0, 1 and 2 done** (2026-12-11; Phase 1 verified offline and with a read-only live check, Phase 2 offline and against the real WPC certificates; see `OPENPOINTS.md`) (inventory: [`api/INVENTORY.md`](api/INVENTORY.md)), nothing else started (2026-12-11). Decisions still open are listed in [§9](#9-open-decisions).
 
 ## 1. Goal
 

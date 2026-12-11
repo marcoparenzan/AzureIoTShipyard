@@ -30,10 +30,11 @@
 
 ## Reference project: REST library and scenarios (planned, 2026-12-11)
 
-Shipyard becomes the reference project: a C# library that calls Azure only through REST, documented per operation, with scenarios ported from WPC2026, a CLI, the Blazor UI and JupyterSharp samples. Fabric RTI moves to a separate project, FabricShipyard. Plan: `D:\Dev\AzureIoTHarness\PLAN.md`.
+Shipyard becomes the reference project: a C# library that calls Azure only through REST, documented per operation, with scenarios ported from WPC2026, a CLI, the Blazor UI and JupyterSharp samples. Fabric RTI moves to a separate project, FabricShipyard. Plan: [docs/PLAN.md](docs/PLAN.md).
 
 - Phase 0 done: [REST inventory](docs/api/INVENTORY.md), every Azure operation of WPC2026 with its REST call, api-version and current coverage in Shipyard and Forge.
-- Next: Phase 1 (`RestCore`: auth, HTTP pipeline, LRO, paging), after the open decisions in the plan.
+- Phase 1 done (offline, plus a read-only live check): [`AzureIoT.RestCore`](docs/api/RESTCORE.md) in `src/AzureIoT/`. It covers Entra tokens without MSAL (device code, client secret, certificate, managed identity, optional Azure CLI), SAS, an HTTP pipeline with retries, dry run and redaction, ARM ids, long-running operations and paging. 58 tests. What is not verified live is in [OPENPOINTS.md](OPENPOINTS.md).
+- Next: phase 2 (`AzureIoT.Pki`, port of the WPC certificate functions) and phase 3 (`AzureIoT.Rest`, core path RG, Hub, DPS, ADR). Live runs of phase 3 need decision D9 (test resource group).
 
 ## Prossimo
 

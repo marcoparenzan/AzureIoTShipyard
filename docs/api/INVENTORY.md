@@ -1,6 +1,6 @@
 # Azure IoT REST inventory
 
-Phase 0 of [`../../../PLAN.md`](../../../PLAN.md) (`D:\Dev\AzureIoTHarness\PLAN.md`).
+Phase 0 of the [plan](../PLAN.md).
 
 This page lists every Azure operation the WPC2026 demo performs, the REST call behind it, and where the same operation already exists in Shipyard and Forge. It is the work list for the REST library: **an operation is implemented and documented only if a row here needs it.**
 

@@ -1,0 +1,30 @@
+<Project>
+  <!--
+    Shared settings for the AzureIoT.* libraries (REST-only Azure IoT library) and their tests.
+    Build output location, in order of preference:
+      1. the ArtifactsRoot property or the BUILD_ARTIFACTS environment variable;
+      2. D:\Dev\BuildArtifacts\AzureIoTShipyard\ when D:\Dev\BuildArtifacts exists (the maintainer's layout);
+      3. artifacts\ at the repository root (git-ignored).
+    The older Shipyard projects (Console, Desktop*) are not under this folder and keep their own output.
+  -->
+  <PropertyGroup>
+    <ArtifactsRoot Condition="'$(ArtifactsRoot)' == '' and '$(BUILD_ARTIFACTS)' != ''">$([MSBuild]::EnsureTrailingSlash('$(BUILD_ARTIFACTS)'))AzureIoTShipyard\</ArtifactsRoot>
+    <ArtifactsRoot Condition="'$(ArtifactsRoot)' == '' and Exists('D:\Dev\BuildArtifacts')">D:\Dev\BuildArtifacts\AzureIoTShipyard\</ArtifactsRoot>
+    <ArtifactsRoot Condition="'$(ArtifactsRoot)' == ''">$(MSBuildThisFileDirectory)..\..\artifacts\</ArtifactsRoot>
+    <BaseOutputPath>$(ArtifactsRoot)$(MSBuildProjectName)\bin\</BaseOutputPath>
+    <BaseIntermediateOutputPath>$(ArtifactsRoot)$(MSBuildProjectName)\obj\</BaseIntermediateOutputPath>
+    <PackageOutputPath>D:\Dev\NuGetLocalFeed</PackageOutputPath>
+
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <Version>0.1.0-net11-preview.1</Version>
+    <Authors>Marco Parenzan</Authors>
+    <Copyright>Copyright (c) 2026 Marco Parenzan</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/marcoparenzan/AzureIoTShipyard</RepositoryUrl>
+  </PropertyGroup>
+</Project>

@@ -30,3 +30,10 @@ Una procedura rappresenta un tipo di risorsa e può dichiarare `order` (posizion
 ## Layout della finestra
 
 `ShellLayout` (laterale collassato; altezza e stato del pannello output sono ormai inutilizzati: l'output è un dialog) è salvato in `desktop-state.json` con l'ultimo progetto, in scrittura atomica, e normalizzato (limiti 96-640 px) sia in lettura sia in salvataggio. L'output delle esecuzioni è un dialog modale (`role=dialog`): si apre all'avvio, non si chiude finché è in corso, e il log usa `flex-col-reverse` per restare ancorato in fondo senza JavaScript.
+
+## REST library (`src/AzureIoT/`, from December 2026)
+
+- `AzureIoT.RestCore`: the REST foundation. It covers Entra ID tokens without MSAL, IoT Hub/DPS SAS, the HTTP pipeline (retries, dry run, redaction, observer/recorder), ARM resource ids, long-running operations and paging. It has no package dependencies. Details: [docs/api/RESTCORE.md](docs/api/RESTCORE.md).
+- `AzureIoT.RestCore.Tests`: offline tests (fake HTTP handler and clock).
+- Coming next, as defined in [docs/PLAN.md](docs/PLAN.md): `AzureIoT.Pki`, `AzureIoT.Rest`, `AzureIoT.Device`, then the scenarios. The Console and Desktop will move from the PowerShell runner to the scenarios one procedure at a time.
+- The projects under `src/AzureIoT/` share `src/AzureIoT/Directory.Build.props` (net11.0, warnings as errors, MIT, build output in `D:\Dev\BuildArtifacts\AzureIoTShipyard\`).

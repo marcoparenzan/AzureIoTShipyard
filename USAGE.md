@@ -1,5 +1,16 @@
 # Uso di Azure IoT Shipyard
 
+## REST library (`src/AzureIoT/`)
+
+Requirements: .NET 11 SDK. No other dependency (the Azure CLI is optional, used only by `AzureCliTokenProvider`).
+
+```powershell
+dotnet build src/AzureIoT/AzureIoT.RestCore
+dotnet test  src/AzureIoT/AzureIoT.RestCore.Tests
+```
+
+Use and reference: [docs/api/RESTCORE.md](docs/api/RESTCORE.md).
+
 ## Desktop Windows Forms / Blazor Hybrid
 
 ```powershell

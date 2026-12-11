@@ -346,13 +346,259 @@ function New-ShipyardBootstrapDeviceCertificate {
                 $certificatePath = Join-Path $OutputDirectory 'bootstrap-certificate.pem'
                 Write-ShipyardPemFile -Path $keyPath -Label 'PRIVATE KEY' -Bytes $key.ExportPkcs8PrivateKey()
                 Write-ShipyardPemFile -Path $certificatePath -Label 'CERTIFICATE' -Bytes $certificate.RawData
-                return [pscustomobject]@{ KeyPath = $keyPath; CertificatePath = $certificatePath; Thumbprint = $certificate.Thumbprint }
+                # DPS valida un gruppo con certificato CA/intermedio solo se il device presenta la catena
+                # (leaf + CA): il file di catena e' quello da passare a --certificate-file-path.
+                $chainPath = Join-Path $OutputDirectory 'bootstrap-chain.pem'
+                [IO.File]::WriteAllText($chainPath, [IO.File]::ReadAllText($certificatePath) + [IO.File]::ReadAllText($ca.CertificatePath), [Text.UTF8Encoding]::new($false))
+                return [pscustomobject]@{ KeyPath = $keyPath; CertificatePath = $certificatePath; ChainPath = $chainPath; Thumbprint = $certificate.Thumbprint }
             }
             finally { $certificate.Dispose() }
         }
         finally { $key.Dispose() }
     }
     finally { $issuer.Dispose() }
+}
+
+function Get-ShipyardClassicCa {
+    # CA self-signed del progetto per la modalita' DPS classico (senza ADR), ECC P-384, SHA-384.
+    # Cartella distinta da _bootstrap-ca: quella CA appartiene al flusso ADR e non va riusata,
+    # perche' lo stesso certificato non deve stare in due enrollment group.
+    # Una CA esistente non viene mai rigenerata: e' gia' registrata su DPS.
+    param([int]$ValidDays = 1825)
+
+    $configurationRoot = Get-ShipyardValue AZURE_IOT_SHIPYARD_CONFIG_PATH
+    $directory = Join-Path $configurationRoot (Join-Path 'certificates' '_classic-ca')
+    [IO.Directory]::CreateDirectory($directory) | Out-Null
+    $certificatePath = Join-Path $directory 'classic-ca.pem'
+    $keyPath = Join-Path $directory 'classic-ca-private-key.pem'
+    $created = $false
+    if (-not ([IO.File]::Exists($certificatePath) -and [IO.File]::Exists($keyPath))) {
+        if ([IO.File]::Exists($certificatePath) -or [IO.File]::Exists($keyPath)) {
+            throw "CA classica incompleta in '$directory': servono sia classic-ca.pem sia classic-ca-private-key.pem. Ripristinare la coppia o spostare entrambi i file altrove."
+        }
+        $curve = [Security.Cryptography.ECCurve]::CreateFromFriendlyName('nistP384')
+        $key = [Security.Cryptography.ECDsa]::Create($curve)
+        try {
+            $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                [Security.Cryptography.X509Certificates.X500DistinguishedName]::new('CN=Shipyard Classic CA'),
+                $key, [Security.Cryptography.HashAlgorithmName]::SHA384
+            )
+            $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($true, $false, 0, $true))
+            $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new(
+                [Security.Cryptography.X509Certificates.X509KeyUsageFlags]::KeyCertSign -bor [Security.Cryptography.X509Certificates.X509KeyUsageFlags]::CrlSign, $true))
+            $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509SubjectKeyIdentifierExtension]::new($request.PublicKey, $false))
+            $certificate = $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddDays($ValidDays))
+            try {
+                Write-ShipyardPemFile -Path $keyPath -Label 'PRIVATE KEY' -Bytes $key.ExportPkcs8PrivateKey()
+                Write-ShipyardPemFile -Path $certificatePath -Label 'CERTIFICATE' -Bytes $certificate.RawData
+                $created = $true
+            }
+            finally { $certificate.Dispose() }
+        }
+        finally { $key.Dispose() }
+    }
+    return [pscustomobject]@{ Directory = $directory; CertificatePath = $certificatePath; KeyPath = $keyPath; Created = $created }
+}
+
+function New-ShipyardClassicLeafCertificate {
+    # Certificato leaf del device per il DPS classico: CN = registration ID, client auth,
+    # firmato dalla CA classica. Vale sia per DPS sia per lo hub (nessun certificato di bootstrap).
+    param(
+        [Parameter(Mandatory)][string]$DeviceId,
+        [Parameter(Mandatory)][string]$OutputDirectory,
+        [int]$ValidDays = 90
+    )
+
+    $ca = Get-ShipyardClassicCa
+    $issuer = [Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem(
+        [IO.File]::ReadAllText($ca.CertificatePath), [IO.File]::ReadAllText($ca.KeyPath))
+    try {
+        if ([DateTime]::UtcNow.AddDays($ValidDays) -gt $issuer.NotAfter.ToUniversalTime()) {
+            throw "La CA classica scade il $($issuer.NotAfter.ToString('yyyy-MM-dd')): troppo presto per un certificato di $ValidDays giorni."
+        }
+        $curve = [Security.Cryptography.ECCurve]::CreateFromFriendlyName('nistP384')
+        $key = [Security.Cryptography.ECDsa]::Create($curve)
+        try {
+            $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new(
+                [Security.Cryptography.X509Certificates.X500DistinguishedName]::new("CN=$DeviceId"),
+                $key, [Security.Cryptography.HashAlgorithmName]::SHA384
+            )
+            $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false, $false, 0, $true))
+            $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509KeyUsageExtension]::new(
+                [Security.Cryptography.X509Certificates.X509KeyUsageFlags]::DigitalSignature, $true))
+            $usages = [Security.Cryptography.OidCollection]::new()
+            [void]$usages.Add([Security.Cryptography.Oid]::new('1.3.6.1.5.5.7.3.2'))
+            $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509EnhancedKeyUsageExtension]::new($usages, $false))
+            $serial = [byte[]]::new(16)
+            [Security.Cryptography.RandomNumberGenerator]::Fill($serial)
+            $serial[0] = $serial[0] -band 0x7F
+            $certificate = $request.Create(
+                $issuer, [DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddDays($ValidDays), $serial)
+            try {
+                $keyPath = Join-Path $OutputDirectory 'device-private-key.pem'
+                $certificatePath = Join-Path $OutputDirectory 'device-certificate.pem'
+                Write-ShipyardPemFile -Path $keyPath -Label 'PRIVATE KEY' -Bytes $key.ExportPkcs8PrivateKey()
+                Write-ShipyardPemFile -Path $certificatePath -Label 'CERTIFICATE' -Bytes $certificate.RawData
+                # Come per il bootstrap ADR: DPS vuole la catena (leaf + CA) quando il gruppo ha un certificato CA.
+                $chainPath = Join-Path $OutputDirectory 'device-chain.pem'
+                [IO.File]::WriteAllText($chainPath, [IO.File]::ReadAllText($certificatePath) + [IO.File]::ReadAllText($ca.CertificatePath), [Text.UTF8Encoding]::new($false))
+                return [pscustomobject]@{ KeyPath = $keyPath; CertificatePath = $certificatePath; ChainPath = $chainPath; Thumbprint = $certificate.Thumbprint; NotAfter = $certificate.NotAfter }
+            }
+            finally { $certificate.Dispose() }
+        }
+        finally { $key.Dispose() }
+    }
+    finally { $issuer.Dispose() }
+}
+
+function New-ShipyardVerificationCertificate {
+    # Proof of possession: certificato con CN = codice di verifica, firmato dalla CA.
+    # La chiave della richiesta e' dello stesso tipo della CA (RSA o ECC), altrimenti .NET non firma.
+    param(
+        [Parameter(Mandatory)][string]$CaCertificatePath,
+        [Parameter(Mandatory)][string]$CaKeyPath,
+        [Parameter(Mandatory)][string]$VerificationCode,
+        [Parameter(Mandatory)][string]$OutputPath
+    )
+
+    $issuer = [Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem(
+        [IO.File]::ReadAllText($CaCertificatePath), [IO.File]::ReadAllText($CaKeyPath))
+    try {
+        $subject = [Security.Cryptography.X509Certificates.X500DistinguishedName]::new("CN=$VerificationCode")
+        if ($null -ne [Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($issuer)) {
+            $key = [Security.Cryptography.RSA]::Create(2048)
+            $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new($subject, $key, [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+        }
+        else {
+            $key = [Security.Cryptography.ECDsa]::Create([Security.Cryptography.ECCurve]::CreateFromFriendlyName('nistP384'))
+            $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new($subject, $key, [Security.Cryptography.HashAlgorithmName]::SHA384)
+        }
+        try {
+            $request.CertificateExtensions.Add([Security.Cryptography.X509Certificates.X509BasicConstraintsExtension]::new($false, $false, 0, $true))
+            $serial = [byte[]]::new(16)
+            [Security.Cryptography.RandomNumberGenerator]::Fill($serial)
+            $serial[0] = $serial[0] -band 0x7F
+            # Validita' breve: serve una sola volta e non contiene nessuna chiave da proteggere.
+            $certificate = $request.Create($issuer, [DateTimeOffset]::UtcNow.AddMinutes(-5), [DateTimeOffset]::UtcNow.AddDays(2), $serial)
+            try { Write-ShipyardPemFile -Path $OutputPath -Label 'CERTIFICATE' -Bytes $certificate.RawData }
+            finally { $certificate.Dispose() }
+        }
+        finally { $key.Dispose() }
+    }
+    finally { $issuer.Dispose() }
+}
+
+function Register-ShipyardDpsCaCertificate {
+    # Carica la CA su DPS e ne completa la proof of possession: un enrollment group accetta i device solo
+    # se riferisce una CA verificata (--root-ca-name). Con --certificate-path DPS tratta la CA come
+    # certificato intermedio e rifiuta la registrazione con 401002 Invalid certificate (provato contro
+    # Azure il 2026-11-10: con la CA verificata la registrazione riesce, con o senza catena).
+    # Idempotente: una CA gia' verificata con lo stesso thumbprint non viene toccata.
+    param(
+        [Parameter(Mandatory)][string]$DpsName,
+        [Parameter(Mandatory)][string]$ResourceGroup,
+        [Parameter(Mandatory)][string]$CertificateName,
+        [Parameter(Mandatory)][string]$CaCertificatePath,
+        [Parameter(Mandatory)][string]$CaKeyPath
+    )
+
+    $local = [Security.Cryptography.X509Certificates.X509Certificate2]::CreateFromPem([IO.File]::ReadAllText($CaCertificatePath))
+    try { $localThumbprint = $local.Thumbprint } finally { $local.Dispose() }
+
+    $show = Invoke-AzNative -Arguments @(
+        'iot', 'dps', 'certificate', 'show', '--dps-name', $DpsName, '--resource-group', $ResourceGroup,
+        '--certificate-name', $CertificateName, '--query', '{thumbprint:properties.thumbprint,verified:properties.isVerified}', '--output', 'json'
+    ) -Quiet
+    if ($show.ExitCode -eq 0 -and -not [string]::IsNullOrWhiteSpace($show.Text)) {
+        $existing = $show.Text | ConvertFrom-Json
+        if (-not [string]::Equals([string]$existing.thumbprint, $localThumbprint, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Il certificato '$CertificateName' su DPS '$DpsName' non corrisponde alla CA locale (thumbprint DPS $($existing.thumbprint), locale $localThumbprint). Eliminarlo da DPS (az iot dps certificate delete --dps-name $DpsName --resource-group $ResourceGroup --certificate-name $CertificateName --etag <etag>) e rieseguire lo step."
+        }
+        if ([string]$existing.verified -eq 'True') {
+            Write-Host "CA '$CertificateName' gia' caricata e verificata su DPS." -ForegroundColor Green
+            return
+        }
+    }
+    else {
+        Write-Host "Carico la CA '$CertificateName' su DPS '$DpsName'..." -ForegroundColor Cyan
+        Invoke-Az iot dps certificate create --dps-name $DpsName --resource-group $ResourceGroup --certificate-name $CertificateName --path $CaCertificatePath -o none
+    }
+
+    function Get-Etag {
+        $etag = Invoke-AzNative -Arguments @(
+            'iot', 'dps', 'certificate', 'show', '--dps-name', $DpsName, '--resource-group', $ResourceGroup,
+            '--certificate-name', $CertificateName, '--query', 'etag', '--output', 'tsv'
+        ) -Quiet
+        if ($etag.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($etag.Text)) { throw "Etag del certificato '$CertificateName' non leggibile." }
+        return $etag.Text.Trim()
+    }
+
+    Write-Host "Proof of possession della CA '$CertificateName'..." -ForegroundColor Cyan
+    $codeResult = Invoke-AzNative -Arguments @(
+        'iot', 'dps', 'certificate', 'generate-verification-code', '--dps-name', $DpsName, '--resource-group', $ResourceGroup,
+        '--certificate-name', $CertificateName, '--etag', (Get-Etag), '--query', 'properties.verificationCode', '--output', 'tsv'
+    ) -Quiet
+    # Solo l'ultima riga alfanumerica: un eventuale avviso della CLI non deve finire nel CN del certificato di verifica.
+    $code = @($codeResult.Text -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[0-9A-Za-z]+$' }) | Select-Object -Last 1
+    if ($codeResult.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($code)) { throw "Codice di verifica non ricevuto da DPS: $($codeResult.Text.Trim())" }
+
+    $verificationPath = Join-Path (Split-Path -Parent $CaCertificatePath) 'dps-verification-certificate.pem'
+    New-ShipyardVerificationCertificate -CaCertificatePath $CaCertificatePath -CaKeyPath $CaKeyPath -VerificationCode $code -OutputPath $verificationPath
+    Invoke-Az iot dps certificate verify --dps-name $DpsName --resource-group $ResourceGroup --certificate-name $CertificateName --path $verificationPath --etag (Get-Etag) -o none
+    Write-Host "CA '$CertificateName' verificata su DPS." -ForegroundColor Green
+}
+
+function Set-ShipyardHubProvisioning {
+    # Il tag 'provisioning' (direct | dps | adr) sull'IoT Hub dice come i device arrivano allo hub:
+    # lo step Device lo legge per scegliere il flusso senza chiedere nulla all'utente.
+    param(
+        [Parameter(Mandatory)][string]$HubName,
+        [Parameter(Mandatory)][string]$ResourceGroup,
+        [Parameter(Mandatory)][ValidateSet('direct', 'dps', 'adr')][string]$Mode
+    )
+
+    $hub = Invoke-AzNative -Arguments @(
+        'iot', 'hub', 'show', '--name', $HubName, '--resource-group', $ResourceGroup, '--query', 'id', '--output', 'tsv'
+    ) -Quiet
+    if ($hub.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($hub.Text)) { throw "IoT Hub '$HubName' non trovato." }
+    Invoke-Az tag update --resource-id $hub.Text.Trim() --operation Merge --tags "provisioning=$Mode" -o none
+}
+
+function Get-ShipyardIotHubMode {
+    # Modalita' dello hub: prima il tag 'provisioning'; se manca (hub creato prima) si deduce
+    # in sola lettura dai collegamenti: link ADR dello hub, poi DPS che lo elenca, altrimenti solo hub.
+    param([Parameter(Mandatory)][string]$HubName, [Parameter(Mandatory)][string]$ResourceGroup)
+
+    $hub = Invoke-AzNative -Arguments @(
+        'iot', 'hub', 'show', '--name', $HubName, '--resource-group', $ResourceGroup,
+        '--query', '{id:id,host:properties.hostName,mode:tags.provisioning}', '--output', 'json'
+    ) -Quiet
+    if ($hub.ExitCode -ne 0) { throw "IoT Hub '$HubName' non trovato nel resource group '$ResourceGroup'." }
+    $info = $hub.Text | ConvertFrom-Json
+    if ($info.mode -in @('direct', 'dps', 'adr')) { return [pscustomobject]@{ Mode = $info.mode; Source = 'tag' } }
+
+    $namespaces = Invoke-AzNative -Arguments @(
+        'resource', 'list', '--resource-type', 'Microsoft.DeviceRegistry/namespaces',
+        '--query', '[].{n:name,g:resourceGroup}', '--output', 'json'
+    ) -Quiet
+    if ($namespaces.ExitCode -eq 0 -and -not [string]::IsNullOrWhiteSpace($namespaces.Text)) {
+        foreach ($ns in @($namespaces.Text | ConvertFrom-Json)) {
+            $links = Invoke-AzNative -Arguments @(
+                'iot', 'adr', 'ns', 'link', 'hub', 'list', '--namespace', $ns.n, '--resource-group', $ns.g,
+                '--query', '[].resourceId', '--output', 'tsv'
+            ) -Quiet
+            if ($links.ExitCode -eq 0 -and $links.Text -match [regex]::Escape($info.id)) {
+                return [pscustomobject]@{ Mode = 'adr'; Source = 'detected' }
+            }
+        }
+    }
+    $dps = Invoke-AzNative -Arguments @(
+        'iot', 'dps', 'list', '--resource-group', $ResourceGroup, '--query', '[].properties.iotHubs[].name', '--output', 'tsv'
+    ) -Quiet
+    if ($dps.ExitCode -eq 0 -and $dps.Text -match [regex]::Escape($info.host)) {
+        return [pscustomobject]@{ Mode = 'dps'; Source = 'detected' }
+    }
+    return [pscustomobject]@{ Mode = 'direct'; Source = 'detected' }
 }
 
 function Get-ShipyardCertificateThumbprint {

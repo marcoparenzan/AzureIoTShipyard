@@ -1,11 +1,17 @@
 {
   "id": "azure-iot-hub",
   "name": "Azure IoT Hub",
-  "description": "Crea IoT Hub e DPS e li collega a un namespace ADR esistente.",
+  "description": "Crea uno IoT Hub in una di tre modalita': solo Hub, Hub + DPS classico, Hub + DPS + ADR; ognuna con i propri certificati.",
   "technology": "powershell",
   "order": 30,
   "preamble": ["01"],
-  "operations": [{"id":"create","name":"Crea IoT Hub con DPS","description":"Crea DPS e IoT Hub, li collega ad ADR e attende i collegamenti. L'enrollment group si crea con la procedura Certificati.","actions":["02","03","04","05","06"],"destructive":false},{"id":"verify","name":"Verifica","description":"Controlla DPS, Hub, collegamenti ed enrollment.","actions":["08"],"destructive":false}],
+  "operations": [
+    {"id":"direct","name":"IoT Hub + certificati (storico)","description":"Solo IoT Hub Standard, senza DPS: i device si autenticano direttamente con un certificato self-signed (thumbprint). Le device identity si creano con la procedura Azure IoT Hub Device.","actions":["04"],"destructive":false},
+    {"id":"dps","name":"IoT Hub + DPS + certificati","description":"IoT Hub, DPS collegato in modo classico, CA self-signed locale (una per progetto) ed enrollment group con attestation CA. Nessun ADR. Non ancora collaudato contro Azure.","actions":["04","09","10","11","12","13"],"destructive":false},
+    {"id":"adr","name":"IoT Hub + DPS + ADR + certificati","description":"DPS e IoT Hub collegati a un namespace ADR esistente, Root CA, Issuing CA e certificate policy ADR, enrollment group con CA di bootstrap.","actions":["02","03","04","05","06","15","07"],"destructive":false},
+    {"id":"verify","name":"Verifica","description":"Mostra in sola lettura hub, modalita', DPS ed enrollment group (qualsiasi modalita').","actions":["14"],"destructive":false},
+    {"id":"verifyAdr","name":"Verifica ADR","description":"Controlla DPS, Hub, collegamenti ADR, certificate policy ed enrollment della modalita' ADR.","actions":["08"],"destructive":false}
+  ],
   "documentation": "../README.md",
   "parameters": [
     {
@@ -24,10 +30,10 @@
     },
     {
       "id": "region",
-      "label": "Regione preview ADR + IoT Hub",
-      "description": "Default: region del progetto, sovrascrivibile per questa operazione. Public preview: Australia East, Japan East, Central US o UK South.",
+      "label": "Regione",
+      "description": "Default: region del progetto, sovrascrivibile per questa operazione. Con ADR solo le regioni in public preview: Australia East, Japan East, Central US o UK South (lo step ADR lo verifica).",
       "environmentVariable": "SHIPYARD_REGION",
-      "browse": "azureAdrIotHubPreviewLocation"
+      "browse": "azureLocation"
     },
     {
       "id": "projectName",
@@ -91,9 +97,10 @@
     },
     {
       "id": "dpsName",
-      "label": "Nuovo nome DPS",
-      "description": "Nome globalmente univoco del Device Provisioning Service.",
-      "environmentVariable": "SHIPYARD_DPS_NAME"
+      "label": "Nome DPS",
+      "description": "Nome globalmente univoco del Device Provisioning Service. Obbligatorio per le modalita' DPS e ADR (gli step lo richiedono); vuoto solo nella Verifica di un Hub senza DPS.",
+      "environmentVariable": "SHIPYARD_DPS_NAME",
+      "required": false
     },
     {
       "id": "dpsLinkName",
@@ -124,6 +131,33 @@
       "label": "Enrollment group ID",
       "description": "Identificatore stabile del gruppo DPS che usa la gerarchia X.509 ADR.",
       "environmentVariable": "SHIPYARD_DPS_ENROLLMENT_ID"
+    },
+    {
+      "id": "rootCaName",
+      "label": "Root CA ADR",
+      "description": "Primo livello PKI; deve avere un nome diverso dalla Issuing CA. Viene creata se manca.",
+      "environmentVariable": "SHIPYARD_ADR_ROOT_CA_NAME"
+    },
+    {
+      "id": "certificateValidityDays",
+      "label": "Validita certificati device (giorni)",
+      "description": "Durata dei certificati emessi dalla policy; una durata breve riduce il rischio ma aumenta i rinnovi.",
+      "environmentVariable": "SHIPYARD_ADR_CERT_VALIDITY_DAYS",
+      "choices": ["30", "60", "90"]
+    },
+    {
+      "id": "classicEnrollmentId",
+      "label": "Enrollment group ID (DPS classico)",
+      "description": "Gruppo DPS con attestation CA self-signed.",
+      "environmentVariable": "SHIPYARD_DPS_CLASSIC_ENROLLMENT_ID",
+      "default": "forge-fleet-classic"
+    },
+    {
+      "id": "classicCaCertificateName",
+      "label": "Nome del certificato CA sull'hub",
+      "description": "Nome con cui la CA self-signed locale e registrata e verificata (proof of possession) sullo IoT Hub.",
+      "environmentVariable": "SHIPYARD_CLASSIC_CA_NAME",
+      "default": "shipyard-classic-ca"
     }
   ],
   "steps": [
@@ -282,6 +316,72 @@
         "-StepId",
         "08"
       ]
+    },
+    {
+      "id": "09",
+      "name": "Crea DPS (classico)",
+      "description": "Crea il Device Provisioning Service senza ADR.",
+      "expectedResult": "Il DPS esiste nel resource group.",
+      "script": "procedure.ps1",
+      "parameters": ["region", "projectName", "environment", "environmentKey", "resourceGroup", "dpsName"],
+      "arguments": ["-StepId", "09"]
+    },
+    {
+      "id": "10",
+      "name": "Collega DPS a IoT Hub (classico)",
+      "description": "Aggiunge lo IoT Hub all'elenco degli hub collegati del DPS e registra la modalita' dps sull'hub. Usa la connection string dell'hub solo in memoria: non viene mostrata ne' salvata.",
+      "expectedResult": "Lo hub compare in 'linked-hub list' del DPS e ha il tag provisioning=dps.",
+      "tips": ["Richiede che l'hub consenta la local auth (chiavi di accesso condivise).", "Non vale per un DPS collegato ad ADR: li' la lista degli hub e' in sola lettura."],
+      "script": "procedure.ps1",
+      "parameters": ["resourceGroup", "hubName", "dpsName"],
+      "arguments": ["-StepId", "10"]
+    },
+    {
+      "id": "11",
+      "name": "CA self-signed locale",
+      "description": "Crea (o riusa) la CA self-signed del progetto per la modalita' DPS classico, in una cartella distinta dalla CA di bootstrap ADR.",
+      "expectedResult": "classic-ca.pem e classic-ca-private-key.pem esistono nella configuration root.",
+      "script": "procedure.ps1",
+      "parameters": [],
+      "arguments": ["-StepId", "11"]
+    },
+    {
+      "id": "12",
+      "name": "Enrollment group classico",
+      "description": "Crea l'enrollment group con attestation CA self-signed e assegnazione allo hub. Se esiste gia' con attestation X.509 non fa nulla.",
+      "expectedResult": "L'enrollment group esiste con attestation X.509 (CA).",
+      "script": "procedure.ps1",
+      "parameters": ["resourceGroup", "hubName", "dpsName", "classicEnrollmentId"],
+      "arguments": ["-StepId", "12"]
+    },
+    {
+      "id": "13",
+      "name": "Registra e verifica la CA sull'hub",
+      "description": "Carica la CA sullo IoT Hub e completa la proof of possession (certificato con CN = codice di verifica, firmato dalla CA).",
+      "expectedResult": "Il certificato CA risulta verificato sull'hub.",
+      "tips": ["Non verificato dal vivo: non e' certo che serva per i device provisionati da DPS con enrollment CA; lo step e' opzionale."],
+      "optional": true,
+      "script": "procedure.ps1",
+      "parameters": ["resourceGroup", "hubName", "classicCaCertificateName"],
+      "arguments": ["-StepId", "13"]
+    },
+    {
+      "id": "14",
+      "name": "Verifica",
+      "description": "Mostra in sola lettura hub, modalita', hub collegati ed enrollment group.",
+      "expectedResult": "Le relazioni sono leggibili dalla CLI.",
+      "script": "procedure.ps1",
+      "parameters": ["resourceGroup", "hubName", "dpsName"],
+      "arguments": ["-StepId", "14"]
+    },
+    {
+      "id": "15",
+      "name": "Crea CA e policy ADR",
+      "description": "Crea nel namespace la Root CA, la Issuing CA e la certificate policy (step della procedura Azure IoT ADR). Riusa quelle esistenti.",
+      "expectedResult": "Root CA, Issuing CA di tipo ICA e policy esistono nel namespace.",
+      "script": "procedure.ps1",
+      "parameters": ["region", "adrResourceGroup", "namespaceName", "rootCaName", "issuingCaName", "policyName", "certificateValidityDays"],
+      "arguments": ["-StepId", "15"]
     }
   ]
 }

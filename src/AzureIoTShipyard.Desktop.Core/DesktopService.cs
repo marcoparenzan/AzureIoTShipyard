@@ -320,6 +320,10 @@ public sealed partial class DesktopService : IDesktopService
             if (!Regex.IsMatch(p.EnvironmentVariable, @"\A[A-Za-z_][A-Za-z0-9_]*\z") || p.EnvironmentVariable.Equals(ConfigurationStore.EnvironmentVariable, StringComparison.OrdinalIgnoreCase) || p.EnvironmentVariable.Equals("SHIPYARD_SUPPRESS_SCRIPT_GUIDE", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException($"Variabile ambiente non valida: {p.EnvironmentVariable}");
         }
+        // Due parametri con la stessa variabile d'ambiente si cancellano a vicenda in ApplyEnvironment.
+        var sharedVariable = procedure.Parameters.GroupBy(p => p.EnvironmentVariable, StringComparer.OrdinalIgnoreCase).FirstOrDefault(g => g.Count() > 1);
+        if (sharedVariable is not null)
+            throw new InvalidDataException($"Parametri {string.Join(", ", sharedVariable.Select(p => p.Id))} con la stessa variabile ambiente: {sharedVariable.Key}");
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in procedure.Steps)
         {

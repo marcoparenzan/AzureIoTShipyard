@@ -143,11 +143,11 @@ az version
 
 **Correzione:** una assegnazione riuscita non e' un errore; lo step esegue polling e termina con exit code zero quando il data-plane risponde.
 
-### `x509_thumbprint` richiede il thumbprint primario
+### Lo step Device sceglie il flusso sbagliato
 
-**Causa:** `--auth-method x509_thumbprint` registra impronte, non genera automaticamente un certificato.
+**Causa:** la modalita' dello Hub viene dal tag `provisioning` (`direct`, `dps`, `adr`). Senza il tag e' dedotta dai collegamenti e lo step lo scrive nel log («dedotta dai collegamenti»); la deduzione puo' sbagliare se i link non sono leggibili con i permessi correnti.
 
-**Correzione:** scegliere fra generazione self-signed, certificato esistente o inserimento manuale. Shipyard calcola l'impronta quando riceve un file.
+**Correzione:** impostare il tag a mano: `az tag update --resource-id <id-hub> --operation Merge --tags provisioning=adr` (o `dps`, `direct`). La procedura Azure IoT Hub lo imposta da sola quando crea o collega lo Hub.
 
 ## DPS e provisioning certificati
 
@@ -163,11 +163,17 @@ az version
 
 **Correzione:** sfogliare gli enrollment group del DPS selezionato. Il browse usa l'accesso disponibile per la lettura; il provisioning usa Microsoft Entra per il bootstrap.
 
+### `ERROR: (401002) Invalid certificate` alla registrazione DPS
+
+**Causa (provata contro Azure il 2026-11-10):** il gruppo e' stato creato con `--certificate-path`, cioe' con la CA come certificato *intermedio* (`attestation.x509.signingCertificates.primary`). Con quel gruppo DPS rifiuta qualsiasi certificato del device, qualunque sia la curva (P-384, P-256, RSA) e con o senza catena nel file. Con la CA caricata e **verificata** su DPS (`az iot dps certificate create` + proof of possession) e il gruppo creato con `--root-ca-name` la registrazione riesce.
+
+**Correzione:** eliminare il gruppo e rieseguire lo step dell'enrollment group della procedura Azure IoT Hub: carica e verifica la CA (`shipyard-bootstrap-ca` o `shipyard-classic-ca`) e crea il gruppo con `--root-ca-name`. Lo step riconosce un gruppo con certificato intermedio e si ferma con il comando di eliminazione.
+
 ### Il gruppo esiste ma usa ancora la chiave simmetrica
 
 **Causa:** il gruppo e' stato creato prima del passaggio all'attestation X.509: la registrazione con certificato di bootstrap viene rifiutata. `az iot dps enrollment-group create` non sovrascrive (`409202 EnrollmentGroup already exists`): lo step di creazione riconosce il gruppo esistente e si ferma con il comando di eliminazione; con un gruppo gia' X.509 termina senza errori.
 
-**Correzione:** eliminare il gruppo (`az iot dps enrollment-group delete --dps-name <dps> --resource-group <rg> --enrollment-id <id> --auth-type login`) e ricrearlo con Certificati, operazione «Crea solo l'enrollment group». I device registrati con la chiave simmetrica devono essere registrati di nuovo.
+**Correzione:** eliminare il gruppo (`az iot dps enrollment-group delete --dps-name <dps> --resource-group <rg> --enrollment-id <id> --auth-type login`) e rieseguire lo step dell'enrollment group della procedura Azure IoT Hub (modalita' ADR o DPS classico). I device registrati con la chiave simmetrica devono essere registrati di nuovo.
 
 ### `bootstrap-ca.pem` e chiave: CA di bootstrap incompleta
 

@@ -25,12 +25,11 @@ Azure IoT Shipyard e' una console .NET/Spectre.Console in stile Norton Commander
 | ID | Procedura | Scopo |
 |---|---|---|
 | `azure-iot-adr` | Azure IoT ADR | Resource group, managed identity, namespace Device Registry e ruoli |
-| `azure-iot-hub` | Azure IoT Hub | IoT Hub, DPS e collegamento al namespace ADR esistente |
+| `azure-iot-hub` | Azure IoT Hub | IoT Hub in tre modalità, ognuna con i propri certificati: solo Hub, Hub + DPS classico, Hub + DPS + ADR |
 | `azure-aio` | Azure AIO | Installazione guidata AIO sul nodo target Windows/WSL |
-| `azure-iot-hub-device` | Azure IoT Hub Device | Device identity, certificati ADR/self-signed e thumbprint |
+| `azure-iot-hub-device` | Azure IoT Hub Device | Device con certificato: il flusso (ADR, DPS classico, solo Hub) dipende dalla modalità dell'Hub |
 | `azure-aio-device` | Azure AIO Device | Login, device namespaced AIO ed endpoint inbound OPC UA |
 | `azure-resource-group` | Azure Resource Group | Resource group del progetto: crea (o riusa), mostra, elenca, elimina |
-| `azure-certificates` | Azure Certificates | Catena a tre livelli (Root, Issuing, enrollment) e certificato self-signed del device |
 | `azure-network-foundation` | Azure Network | VNet, subnet, VPN site-to-site e Azure Bastion |
 | `azure-vm` | Azure VM | VM Windows privata nella subnet services della VNet |
 | `azure-kubernetes` | Azure Kubernetes | Cluster k3s su WSL collegato ad Azure Arc |
@@ -76,7 +75,7 @@ Setup iniziale consigliato:
 - [Architettura](docs/ARCHITECTURE.md): componenti, manifest, configurazione e decisioni progettuali.
 - [Certificati, provisioning e RBAC](docs/CERTIFICATE-FLOW.md): flusso ADR/DPS/Hub, artefatti e identita.
 - [Troubleshooting](docs/TROUBLESHOOTING.md): sintomi, cause e correzioni degli errori osservati.
-- [Guida per presentazioni e corsi](docs/TEACHING-GUIDE.md): scaletta demo, concetti e laboratori.
+- [Guida per presentazioni e corsi](docs/TEACHING-GUIDE.md): scaletta demo, concetti e laboratori; [presentazione pronta](docs/lessons/IoT-Hub-ADR-Lezione.pptx) (31 slide con note; copia di lavoro in `D:\Dev\2026\IoTHub\WPC2026`).
 - [Naming e ambienti](docs/NAMING.md): regola project/ruolo/regione, tag ambiente ed eccezioni Azure.
 - [ROADMAP.md](ROADMAP.md): evoluzione, Linux e debito noto.
 

@@ -136,15 +136,15 @@ Per la PKI ADR, `rootCaName` e `issuingCaName` devono essere diversi. La Root CA
 
 Questa sezione e' il riferimento operativo breve. La spiegazione completa di onboarding credential, CSR, certificate policy, identita e scope RBAC e' in [docs/CERTIFICATE-FLOW.md](docs/CERTIFICATE-FLOW.md).
 
-Lo step `02 - Crea device e credenziali` propone tre metodi:
+Lo step `02 - Crea device e credenziali` non chiede un metodo: usa sempre certificati e sceglie il flusso dalla **modalità dello IoT Hub**, scritta come tag `provisioning` (`direct`, `dps` o `adr`) quando la procedura Azure IoT Hub crea o collega lo Hub. Se il tag manca (Hub creato prima), la modalità viene dedotta in sola lettura dai collegamenti (link ADR dello Hub, poi DPS che lo elenca, altrimenti solo Hub) e lo step lo dice. I flussi sono:
 
-- `x509_ca`: genera localmente una chiave ECC P-384 e una CSR SHA-384 con `CN=<deviceId>` e un certificato di bootstrap firmato dalla CA di bootstrap locale (`certificates/_bootstrap-ca/`, creata con l'enrollment group), quindi usa DPS e l'enrollment group ADR (attestation X.509) per richiedere il certificato operativo. Salva chiave, CSR, risposta DPS e catena emessa nel catalogo `certificates/<device-id>/<timestamp>/`.
-- `x509_thumbprint`: permette di generare un certificato self-signed, selezionare un certificato esistente dal catalogo oppure inserire manualmente le impronte. Quando si seleziona un file, Shipyard ne calcola il thumbprint: IoT Hub riceve soltanto l'impronta, non il certificato o la chiave privata.
-- `shared_private_key`: crea la device identity con chiavi simmetriche gestite dallo Hub.
+- **ADR** (`adr`): genera localmente una chiave ECC P-384 e una CSR SHA-384 con `CN=<deviceId>` e un certificato di bootstrap firmato dalla CA di bootstrap locale (`certificates/_bootstrap-ca/`, creata con l'enrollment group e verificata su DPS), quindi usa DPS e l'enrollment group ADR (attestation X.509) per richiedere il certificato operativo. Salva chiave, CSR, risposta DPS e catena emessa in `certificates/<device-id>/<timestamp>/`.
+- **DPS classico** (`dps`): genera chiave e un certificato leaf (`CN=<deviceId>`, 90 giorni) firmato dalla CA self-signed del progetto (`certificates/_classic-ca/`) e registra il device a DPS presentandolo. Non vale per Hub con ADR. Non ancora collaudato contro Azure.
+- **Solo Hub** (`direct`): genera un certificato self-signed (365 giorni) e crea la device identity con il suo thumbprint: IoT Hub riceve soltanto l'impronta, non il certificato o la chiave privata.
 
-La password di un eventuale `.pfx`/`.p12` e marcata secret e non viene scritta in `settings.json`. La risposta DPS originale viene sempre conservata in `dps-registration.json`; gli elementi della catena riconosciuti come certificati DER vengono inoltre esportati in PEM senza assumere un ordine semantico non garantito dall'API preview.
+Le chiavi simmetriche (SAS) non sono più supportate dalla procedura Device. La risposta DPS originale viene sempre conservata in `dps-registration.json`; gli elementi della catena riconosciuti come certificati DER vengono inoltre esportati in PEM senza assumere un ordine semantico non garantito dall'API preview.
 
-Per `x509_ca`, la UI riconferma sempre il DPS e l'enrollment group, anche quando si riutilizza la configurazione salvata. Lo script ripete entrambi i controlli prima di generare chiave e CSR; se un default e obsoleto e rimane una sola scelta valida, la seleziona automaticamente. Con piu alternative richiede invece una scelta esplicita. Se il provisioning fallisce, l'errore Azure CLI completo viene mostrato e salvato in `dps-registration-error.log`.
+Con un DPS (flussi ADR e classico) i campi «Nome DPS» ed «Enrollment group ID» sono facoltativi: vuoti, lo script usa l'unico DPS del resource group e l'unico enrollment group del DPS; con più alternative richiede una scelta esplicita. Se il provisioning fallisce, l'errore Azure CLI completo viene mostrato e salvato in `dps-registration-error.log`.
 
 La lettura dell'enrollment group con `--auth-type login` e un'operazione data-plane: i ruoli ARM come Owner non la autorizzano. Prima del provisioning, Shipyard verifica quindi `Device Provisioning Service Data Contributor` sullo scope del singolo DPS, lo assegna al principal corrente quando manca e attende la propagazione RBAC. Non assegna il ruolo a livello di resource group o subscription.
 
@@ -186,10 +186,9 @@ La sidebar mostra le procedure in questo ordine. Ogni procedura espone operazion
 
 1. `azure-resource-group` per i resource group del progetto (se ne possono usare più d'uno).
 2. `azure-iot-adr` per il namespace ADR.
-3. `azure-iot-hub` per DPS e IoT Hub collegati ad ADR.
-4. `azure-certificates` per la catena a tre livelli o il certificato self-signed del device.
-5. `azure-iot-hub-device` per le device identity.
-6. `azure-network-foundation` per VNet, VPN e Bastion.
+3. `azure-iot-hub` per lo IoT Hub, in una di tre modalità (solo Hub, Hub + DPS classico, Hub + DPS + ADR), ognuna con i propri certificati.
+4. `azure-iot-hub-device` per i device, sempre con certificati.
+5. `azure-network-foundation` per VNet, VPN e Bastion.
 7. `azure-vm` per la VM Windows privata.
 8. `azure-kubernetes` per il cluster k3s su WSL collegato ad Arc.
 9. `azure-aio` per risorse di supporto e istanza AIO (pacchetto `azure-aio-windows` sulla VM target).

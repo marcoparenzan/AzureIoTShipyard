@@ -1,5 +1,7 @@
 # Azure Certificates
 
+> **Parcheggiata (novembre 2026).** Questa procedura non e' piu' nel catalogo: il manifest e' `powershell/procedure.parked.json` (rinominato da `procedure.json`, che il catalogo cerca per nome). Le CA e gli enrollment group si creano ora dentro ciascuna modalita' della procedura *Azure IoT Hub*, e *Azure IoT Hub Device* genera i certificati dei device. Gli script restano qui come base per la futura gestione dei certificati (rotazione, rinnovo, elenco); per riattivarla basta ripristinare il nome `procedure.json`, tenendo conto che i suoi step delegano a `azure-iot-hub` e `azure-iot-adr` e usano parametri di `authMethod` del Device che non esistono piu'.
+
 Procedura per i certificati usati dai device con Azure IoT Hub. Ci sono due modelli, alternativi.
 
 **Catena a tre livelli** (ADR + DPS)

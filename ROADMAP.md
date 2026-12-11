@@ -107,6 +107,14 @@ Da fare:
 - Non verificato: il comando `az iot dps enrollment-group create --adr-namespace` con un namespace in un RG diverso dal DPS; la CLI potrebbe richiedere l'ID completo del namespace. Da provare su una subscription reale.
 - Non coperto da test: il pulsante di allargamento del browse (nessun test bUnit dedicato).
 
+## Semplificazione IoT Hub / Device / Certificati (novembre 2026)
+
+- `azure-iot-hub` diventa l'unica procedura per lo IoT Hub, con tre modalita' (operazioni): solo Hub, Hub + DPS classico, Hub + DPS + ADR; ognuna con i propri certificati. Prima i certificati stavano in una procedura a parte e le tre famiglie li gestivano in modo diverso.
+- La modalita' e' il tag `provisioning` (`direct`, `dps`, `adr`) sull'Hub; `azure-iot-hub-device` lo legge (altrimenti deduce dai link) e sceglie il flusso: sempre certificati, nessun parametro `authMethod`. Le chiavi simmetriche (SAS) non sono piu' supportate.
+- `azure-certificates` e' parcheggiata (manifest `procedure.parked.json`): le CA ADR si creano con lo step 15 della modalita' ADR (delega a `azure-iot-adr`), la CA di bootstrap con l'enrollment ADR, la CA classica con la modalita' DPS. La gestione dei certificati (rotazione, rinnovo, elenco) tornera' come procedura nuova; per ora la rotazione del secondario thumbprint non e' disponibile.
+- Enrollment group con **CA verificata**: con `--certificate-path` DPS tratta la CA come certificato intermedio e risponde `401002 Invalid certificate` a ogni device (provato novembre 2026 con tre CA di prova: ECC P-384, P-256, RSA). Gli step 07 (ADR) e 12 (DPS classico) caricano la CA su DPS, ne completano la proof of possession e creano il gruppo con `--root-ca-name`; con la CA verificata la registrazione riesce con o senza catena. Un gruppo con certificato intermedio viene riconosciuto e va eliminato a mano. Non ancora provato: la combinazione `--root-ca-name` + `--adr-namespace/--adr-ca-name/--adr-cert-policy-name` (la prova non usava ADR) e la CSR sulla stessa registrazione.
+- **Non verificato contro Azure**: i flussi `dps` classico (step 09-13 dell'Hub e registrazione Device con leaf), `direct` con certificato generato dal Device, il tag `provisioning` e la deduzione dai link. Verificati in locale: CA classica, leaf, catena; sintassi degli script e dei manifest.
+
 ## Procedura Certificati (fatto)
 
 - Nuova `azure-certificates` (ordine 35, tra IoT Hub e Device): catena a tre livelli (Root CA, Issuing CA + policy, enrollment group DPS), verifica, certificato self-signed del device, elenco certificati locali.

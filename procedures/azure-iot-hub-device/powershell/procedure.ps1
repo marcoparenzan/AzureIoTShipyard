@@ -2,8 +2,9 @@
 .SYNOPSIS
     Gestisce device identity IoT Hub e relative credenziali.
 .DESCRIPTION
-    Supporta Microsoft Entra, certificati ADR emessi via DPS, certificati
-    self-signed/thumbprint e chiavi simmetriche, mantenendo le private key locali.
+    Solo certificati; il flusso dipende dalla modalita' dello hub (tag provisioning): ADR (CSR via DPS),
+    DPS classico (leaf firmato dalla CA del progetto) o solo hub (self-signed/thumbprint).
+    Le private key restano locali.
 #>
 param(
     [Parameter(Mandatory)]
@@ -170,69 +171,88 @@ function Invoke-Step01 {
     Invoke-Az iot hub device-identity list --hub-name $hubName --resource-group $resourceGroup --auth-type login -o table
 }
 
+function Resolve-ShipyardDpsEnrollment {
+    # DPS ed enrollment group da usare: il valore indicato se esiste, altrimenti l'unico disponibile;
+    # con piu' scelte (o nessuna) serve l'utente. Vale per i flussi DPS (classico e ADR).
+    param([Parameter(Mandatory)][string]$ResourceGroup)
+
+    $dpsName = Get-ShipyardValue SHIPYARD_DPS_NAME -Optional
+    $enrollmentId = Get-ShipyardValue SHIPYARD_DPS_ENROLLMENT_ID -Optional
+    Write-Host "Verifico DPS '$dpsName' ed enrollment group '$enrollmentId' prima di generare materiale crittografico..." -ForegroundColor Cyan
+
+    $dpsOk = $false
+    if (-not [string]::IsNullOrWhiteSpace($dpsName)) {
+        $dps = Invoke-AzNative -Arguments @(
+            'iot', 'dps', 'show', '--name', $dpsName, '--resource-group', $ResourceGroup,
+            '--query', 'name', '--output', 'tsv'
+        ) -Quiet
+        $dpsOk = $dps.ExitCode -eq 0 -and -not [string]::IsNullOrWhiteSpace($dps.Text)
+    }
+    if (-not $dpsOk) {
+        $availableDps = Invoke-AzNative -Arguments @(
+            'iot', 'dps', 'list', '--resource-group', $ResourceGroup, '--query', '[].name', '--output', 'tsv'
+        ) -Quiet
+        # @(if ...) restituisce sempre un array (anche vuoto): con uno [string[]] assegnato da un'espressione senza
+        # risultati si otteneva $null e '.Count' falliva in strict mode.
+        $dpsNames = @(if ($availableDps.ExitCode -eq 0) {
+            $availableDps.Text -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        })
+        if ($dpsNames.Count -eq 1) {
+            Write-Warning "Uso l'unico DPS disponibile nel resource group: '$($dpsNames[0])'."
+            $dpsName = $dpsNames[0].Trim()
+        }
+        else {
+            $names = if ($dpsNames.Count -eq 0) { 'nessuno' } else { $dpsNames -join ', ' }
+            throw "DPS '$dpsName' non indicato o non trovato nel resource group '$ResourceGroup'. DPS disponibili: $names. Selezionare il DPS corretto dalla console."
+        }
+    }
+
+    $enrollmentOk = $false
+    if (-not [string]::IsNullOrWhiteSpace($enrollmentId)) {
+        $enrollment = Invoke-AzNative -Arguments @(
+            'iot', 'dps', 'enrollment-group', 'show', '--dps-name', $dpsName,
+            '--resource-group', $ResourceGroup, '--enrollment-id', $enrollmentId,
+            '--query', 'enrollmentGroupId', '--output', 'tsv'
+        ) -Quiet
+        $enrollmentOk = $enrollment.ExitCode -eq 0 -and -not [string]::IsNullOrWhiteSpace($enrollment.Text)
+    }
+    if (-not $enrollmentOk) {
+        $availableEnrollments = Invoke-AzNative -Arguments @(
+            'iot', 'dps', 'enrollment-group', 'list', '--dps-name', $dpsName,
+            '--resource-group', $ResourceGroup, '--query', '[].enrollmentGroupId', '--output', 'tsv'
+        ) -Quiet
+        $enrollmentIds = @(if ($availableEnrollments.ExitCode -eq 0) {
+            $availableEnrollments.Text -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+        })
+        if ($enrollmentIds.Count -eq 1) {
+            Write-Warning "Uso l'unico enrollment group disponibile: '$($enrollmentIds[0])'."
+            $enrollmentId = $enrollmentIds[0].Trim()
+        }
+        else {
+            $ids = if ($enrollmentIds.Count -eq 0) { 'nessuno' } else { $enrollmentIds -join ', ' }
+            throw "Enrollment group '$enrollmentId' non indicato o non trovato nel DPS '$dpsName'. Enrollment disponibili: $ids. Selezionare quello corretto dalla console oppure crearlo con la procedura Azure IoT Hub (modalita' DPS o ADR)."
+        }
+    }
+    return [pscustomobject]@{ DpsName = $dpsName; EnrollmentId = $enrollmentId }
+}
+
 function Invoke-Step02 {
-    # Il ramo selezionato determina onboarding e materiale prodotto; i preflight
-    # precedono sempre la generazione di una nuova private key.
+    # Sono tutti flussi con certificato; la modalita' dello hub (tag 'provisioning', altrimenti dedotta
+    # dai collegamenti) sceglie quale. I preflight precedono sempre la generazione di una nuova private key.
     $resourceGroup = Get-ShipyardValue SHIPYARD_IOTHUB_RESOURCE_GROUP
     $hubName = Get-ShipyardValue SHIPYARD_IOTHUB_NAME
     $deviceId = Get-ShipyardValue SHIPYARD_DEVICE_ID
-    $authMethod = Get-ShipyardValue SHIPYARD_DEVICE_AUTH_METHOD
+    $hubMode = Get-ShipyardIotHubMode -HubName $hubName -ResourceGroup $resourceGroup
+    $source = if ($hubMode.Source -eq 'tag') { 'dal tag provisioning' } else { 'dedotta dai collegamenti (nessun tag provisioning sullo hub)' }
+    Write-Host "Modalita' dello hub '$hubName': $($hubMode.Mode), $source." -ForegroundColor Cyan
+    $authMethod = switch ($hubMode.Mode) { 'adr' { 'x509_ca' } 'dps' { 'x509_classic_ca' } default { 'x509_thumbprint' } }
 
     if ($authMethod -eq 'x509_ca') {
         # Modalita ADR: enrollment X.509 (certificato di bootstrap) per onboarding, CSR per ottenere
         # il certificato operativo che il device userà con IoT Hub.
-        $dpsName = Get-ShipyardValue SHIPYARD_DPS_NAME
-        $enrollmentId = Get-ShipyardValue SHIPYARD_DPS_ENROLLMENT_ID
-
-        Write-Host "Verifico DPS '$dpsName' ed enrollment group '$enrollmentId' prima di generare materiale crittografico..." -ForegroundColor Cyan
-        $dps = Invoke-AzNative -Arguments @(
-            'iot', 'dps', 'show', '--name', $dpsName, '--resource-group', $resourceGroup,
-            '--query', 'name', '--output', 'tsv'
-        ) -Quiet
-        if ($dps.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($dps.Text)) {
-            # Una sola alternativa è sicura da scegliere automaticamente; con
-            # più DPS l'ambiguità richiede intervento dell'utente.
-            $availableDps = Invoke-AzNative -Arguments @(
-                'iot', 'dps', 'list', '--resource-group', $resourceGroup,
-                '--query', '[].name', '--output', 'tsv'
-            ) -Quiet
-            [string[]]$dpsNames = if ($availableDps.ExitCode -eq 0) {
-                @($availableDps.Text -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-            }
-            else { @() }
-            if ($dpsNames.Count -eq 1) {
-                Write-Warning "Il DPS configurato '$dpsName' non esiste. Uso l'unico DPS disponibile nel resource group: '$($dpsNames[0])'."
-                $dpsName = $dpsNames[0].Trim()
-            }
-            else {
-                $names = if ($dpsNames.Count -eq 0) { 'nessuno' } else { $dpsNames -join ', ' }
-                throw "DPS '$dpsName' non trovato nel resource group '$resourceGroup'. DPS disponibili: $names. Selezionare il DPS corretto dalla console."
-            }
-        }
-
-        $enrollment = Invoke-AzNative -Arguments @(
-            'iot', 'dps', 'enrollment-group', 'show', '--dps-name', $dpsName,
-            '--resource-group', $resourceGroup, '--enrollment-id', $enrollmentId,
-            '--query', 'enrollmentGroupId', '--output', 'tsv'
-        ) -Quiet
-        if ($enrollment.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($enrollment.Text)) {
-            $availableEnrollments = Invoke-AzNative -Arguments @(
-                'iot', 'dps', 'enrollment-group', 'list', '--dps-name', $dpsName,
-                '--resource-group', $resourceGroup, '--query', '[].enrollmentGroupId', '--output', 'tsv'
-            ) -Quiet
-            [string[]]$enrollmentIds = if ($availableEnrollments.ExitCode -eq 0) {
-                @($availableEnrollments.Text -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-            }
-            else { @() }
-            if ($enrollmentIds.Count -eq 1) {
-                Write-Warning "L'enrollment group configurato '$enrollmentId' non esiste. Uso l'unico enrollment disponibile: '$($enrollmentIds[0])'."
-                $enrollmentId = $enrollmentIds[0].Trim()
-            }
-            else {
-                $ids = if ($enrollmentIds.Count -eq 0) { 'nessuno' } else { $enrollmentIds -join ', ' }
-                throw "Enrollment group '$enrollmentId' non trovato nel DPS '$dpsName'. Enrollment disponibili: $ids. Selezionare quello corretto dalla console oppure creare la catena con la procedura Certificati (operazione 'Crea catena a tre livelli')."
-            }
-        }
+        $target = Resolve-ShipyardDpsEnrollment -ResourceGroup $resourceGroup
+        $dpsName = $target.DpsName
+        $enrollmentId = $target.EnrollmentId
 
         Ensure-DpsDataPlaneAccess -DpsName $dpsName -ResourceGroup $resourceGroup -EnrollmentId $enrollmentId
 
@@ -248,7 +268,7 @@ function Invoke-Step02 {
             'iot', 'device', 'registration', 'create',
             '--dps-name', $dpsName, '--resource-group', $resourceGroup,
             '--registration-id', $deviceId,
-            '--certificate-file-path', $bootstrap.CertificatePath, '--key-file-path', $bootstrap.KeyPath,
+            '--certificate-file-path', $bootstrap.ChainPath, '--key-file-path', $bootstrap.KeyPath,
             '--auth-type', 'login', '--csr', $material.CsrPath,
             '--timeout', '120', '--output', 'json'
         ) -Quiet
@@ -302,45 +322,55 @@ function Invoke-Step02 {
         return
     }
 
-    if ($authMethod -eq 'x509_thumbprint') {
-        # Il certificato del device non si genera qui: si seleziona un certificato creato con la procedura Certificati
-        # (o un file del progetto) oppure si inserisce l'impronta a mano.
-        $certificateSource = Get-ShipyardValue SHIPYARD_DEVICE_CERTIFICATE_SOURCE
-        $secondaryThumbprint = $null
-        if ($certificateSource -eq 'existing_certificate') {
-            $certificateFile = Get-ShipyardValue SHIPYARD_DEVICE_CERTIFICATE_FILE -Optional
-            if ([string]::IsNullOrWhiteSpace($certificateFile)) {
-                throw "Nessun certificato selezionato. Creare il certificato con la procedura Certificati (operazione 'Genera certificato self-signed del device') e selezionarlo, oppure usare l'origine 'manual_thumbprint'."
-            }
-            $certificatePassword = Get-ShipyardValue SHIPYARD_DEVICE_CERTIFICATE_PASSWORD -Optional
-            $primaryThumbprint = Get-ShipyardCertificateThumbprint -Path $certificateFile -Password $certificatePassword
-            Write-Host "Thumbprint calcolato dal certificato selezionato: $primaryThumbprint" -ForegroundColor Green
-        }
-        elseif ($certificateSource -eq 'manual_thumbprint') {
-            $primaryThumbprint = Get-ShipyardValue SHIPYARD_DEVICE_PRIMARY_THUMBPRINT
-            $secondaryThumbprint = Get-ShipyardValue SHIPYARD_DEVICE_SECONDARY_THUMBPRINT -Optional
-        }
-        else { throw "Origine certificato non supportata: '$certificateSource'. Valori ammessi: existing_certificate, manual_thumbprint." }
+    if ($authMethod -eq 'x509_classic_ca') {
+        # DPS classico (senza ADR): un solo leaf firmato dalla CA self-signed del progetto, valido per DPS e per lo hub.
+        # DPS crea la device identity alla prima registrazione.
+        $target = Resolve-ShipyardDpsEnrollment -ResourceGroup $resourceGroup
+        Ensure-DpsDataPlaneAccess -DpsName $target.DpsName -ResourceGroup $resourceGroup -EnrollmentId $target.EnrollmentId
 
-        if ($primaryThumbprint -notmatch '^[A-Fa-f0-9]+$') {
-            throw 'Il thumbprint primario deve contenere soltanto caratteri esadecimali, senza spazi o separatori.'
+        $validDaysText = Get-ShipyardValue SHIPYARD_DEVICE_CERTIFICATE_VALID_DAYS -Default '90' -Optional
+        $validDays = 0
+        if (-not [int]::TryParse($validDaysText, [ref]$validDays) -or $validDays -lt 1) { throw 'La validita del certificato deve essere un numero intero di giorni positivo.' }
+        $outputDirectory = Get-ShipyardCertificateDirectory -DeviceId $deviceId
+        Write-Host "Genero chiave ECC P-384 e certificato leaf CN=$deviceId firmato dalla CA classica ($validDays giorni)..." -ForegroundColor Cyan
+        $leaf = New-ShipyardClassicLeafCertificate -DeviceId $deviceId -OutputDirectory $outputDirectory -ValidDays $validDays
+        $ca = Get-ShipyardClassicCa
+        Copy-Item -LiteralPath $ca.CertificatePath -Destination (Join-Path $outputDirectory 'ca-certificate.pem')
+
+        Write-Host 'Registro il device a DPS presentando il certificato...' -ForegroundColor Cyan
+        $registration = Invoke-AzNative -Arguments @(
+            'iot', 'device', 'registration', 'create',
+            '--dps-name', $target.DpsName, '--resource-group', $resourceGroup,
+            '--registration-id', $deviceId,
+            '--certificate-file-path', $leaf.ChainPath, '--key-file-path', $leaf.KeyPath,
+            '--auth-type', 'login', '--timeout', '120', '--output', 'json'
+        ) -Quiet
+        if ($registration.ExitCode -ne 0) {
+            $errorPath = Join-Path $outputDirectory 'dps-registration-error.log'
+            [IO.File]::WriteAllText($errorPath, $registration.Text, [Text.UTF8Encoding]::new($false))
+            Write-Host $registration.Text -ForegroundColor Red
+            throw "Registrazione DPS non riuscita. Chiave e certificato restano in '$outputDirectory'; errore completo in '$errorPath'."
         }
-        if (-not [string]::IsNullOrWhiteSpace($secondaryThumbprint) -and $secondaryThumbprint -notmatch '^[A-Fa-f0-9]+$') {
-            throw 'Il thumbprint secondario deve contenere soltanto caratteri esadecimali, senza spazi o separatori.'
-        }
-        $arguments = @(
-            'iot', 'hub', 'device-identity', 'create', '--hub-name', $hubName, '--resource-group', $resourceGroup,
-            '--device-id', $deviceId, '--auth-method', $authMethod, '--primary-thumbprint', $primaryThumbprint,
-            '--auth-type', 'login'
-        )
-        if (-not [string]::IsNullOrWhiteSpace($secondaryThumbprint)) {
-            $arguments += @('--secondary-thumbprint', $secondaryThumbprint)
-        }
-        Invoke-Az @arguments
-        Write-Host "IoT Hub ha registrato il thumbprint $primaryThumbprint; il certificato e la chiave restano locali." -ForegroundColor Green
+        [IO.File]::WriteAllText((Join-Path $outputDirectory 'dps-registration.json'), $registration.Text, [Text.UTF8Encoding]::new($false))
+        Write-ShipyardResource -Kind configurationCertificate -Value $leaf.CertificatePath `
+            -Label "$deviceId (CA classica)" -Details "leaf firmato dalla CA classica · scade $($leaf.NotAfter.ToString('yyyy-MM-dd')) · $($target.DpsName)/$($target.EnrollmentId)"
+        Write-Host "Registrazione completata. Certificato: $($leaf.CertificatePath) (thumbprint $($leaf.Thumbprint))" -ForegroundColor Green
+        Write-Host 'Proteggere device-private-key.pem: e la credenziale privata del device e non va distribuita.' -ForegroundColor Yellow
         return
     }
-    Invoke-Az iot hub device-identity create --hub-name $hubName --resource-group $resourceGroup --device-id $deviceId --auth-method $authMethod --auth-type login
+
+    # Solo Hub (nessun DPS): certificato self-signed generato qui; IoT Hub memorizza soltanto l'impronta.
+    $validDaysText = Get-ShipyardValue SHIPYARD_DEVICE_CERTIFICATE_VALID_DAYS -Default '365' -Optional
+    $validDays = 0
+    if (-not [int]::TryParse($validDaysText, [ref]$validDays) -or $validDays -lt 1) { throw 'La validita del certificato deve essere un numero intero di giorni positivo.' }
+    $outputDirectory = Get-ShipyardCertificateDirectory -DeviceId $deviceId
+    Write-Host "Genero certificato self-signed ECC P-384 per '$deviceId' ($validDays giorni)..." -ForegroundColor Cyan
+    $material = New-ShipyardSelfSignedCertificate -DeviceId $deviceId -OutputDirectory $outputDirectory -ValidDays $validDays
+    Invoke-Az iot hub device-identity create --hub-name $hubName --resource-group $resourceGroup --device-id $deviceId --auth-method x509_thumbprint --primary-thumbprint $material.Thumbprint --auth-type login
+    Write-ShipyardResource -Kind configurationCertificate -Value $material.CertificatePath `
+        -Label "$deviceId (self-signed)" -Details "thumbprint $($material.Thumbprint) · valido $validDays giorni"
+    Write-Host "IoT Hub ha registrato il thumbprint $($material.Thumbprint); certificato e chiave restano in '$outputDirectory'." -ForegroundColor Green
+    Write-Host 'Proteggere device-private-key.pem: e la credenziale privata del device e non va distribuita.' -ForegroundColor Yellow
 }
 
 function Invoke-Step03 {

@@ -215,6 +215,18 @@ public sealed class DesktopServiceTests : IDisposable
     }
 
     [Fact]
+    public void ParametersSharingAnEnvironmentVariableAreRejected()
+    {
+        // ApplyEnvironment azzera la variabile prima di ogni parametro: con due parametri sulla stessa variabile
+        // il secondo cancellerebbe il valore del primo e lo step fallirebbe con "parametro mancante".
+        ProcedureParameter OnVariable(string id) => new() { Id = id, Label = id, EnvironmentVariable = "SHIPYARD_SHARED" };
+        var service = Service();
+        var ex = Assert.Throws<InvalidDataException>(() => service.ExpandSteps(
+            Manifest([Step("a", parameters: ["one"])], [OnVariable("one"), OnVariable("two")]), ["a"]));
+        Assert.Contains("SHIPYARD_SHARED", ex.Message);
+    }
+
+    [Fact]
     public async Task ConditionsAndDefaultsValidateOnlyApplicableParameters()
     {
         var service = Service();

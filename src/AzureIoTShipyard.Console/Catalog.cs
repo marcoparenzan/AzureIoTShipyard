@@ -78,6 +78,14 @@ public sealed class ProcedureCatalog
         var parameterIds = manifest.Parameters.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var stepIds = manifest.Steps.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        // Due parametri con la stessa variabile d'ambiente si cancellano a vicenda quando il runner prepara
+        // lo step (il secondo azzera il valore del primo), quindi uno step fallisce con "parametro mancante".
+        var sharedVariable = manifest.Parameters
+            .GroupBy(x => x.EnvironmentVariable, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(x => x.Count() > 1);
+        if (sharedVariable is not null)
+            throw new InvalidDataException($"I parametri {string.Join(", ", sharedVariable.Select(x => $"'{x.Id}'"))} di '{manifest.Id}' usano la stessa variabile d'ambiente '{sharedVariable.Key}'.");
+
         foreach (var parameter in manifest.Parameters.Where(x => x.When is not null))
         {
             if (!parameterIds.Contains(parameter.When!.Parameter))

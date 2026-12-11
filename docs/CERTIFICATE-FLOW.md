@@ -11,7 +11,7 @@ Nel flusso ADR il device usa:
 1. una credenziale di onboarding per autenticarsi a DPS;
 2. un certificato operativo emesso dalla issuing CA ADR per autenticarsi a IoT Hub.
 
-Shipyard usa un enrollment group con attestation a certificato X.509 come bootstrap. Una **CA di bootstrap** locale (ECC P-384, una per progetto, in `certificates\_bootstrap-ca\` nella configuration root) viene creata alla prima creazione del gruppo e il suo certificato (`bootstrap-ca.pem`) viene caricato sul gruppo con `--certificate-path`. Per ogni device Shipyard genera un certificato di bootstrap (`CN=<deviceId>`, client auth, 30 giorni) firmato da quella CA; DPS lo valida contro il gruppo e la richiesta di registrazione include la CSR. Le chiavi private (`bootstrap-ca-private-key.pem`, `bootstrap-private-key.pem`, `device-private-key.pem`) non lasciano il computer.
+Shipyard usa un enrollment group con attestation a certificato X.509 come bootstrap. Una **CA di bootstrap** locale (ECC P-384, una per progetto, in `certificates\_bootstrap-ca\` nella configuration root) viene creata alla prima creazione del gruppo; il suo certificato (`bootstrap-ca.pem`) viene **caricato su DPS e verificato con la proof of possession** (certificato `shipyard-bootstrap-ca`), e il gruppo lo referenzia con `--root-ca-name`. Con `--certificate-path` DPS tratterebbe la CA come certificato intermedio e rifiuterebbe i device con `401002 Invalid certificate` (provato contro Azure il 2026-11-10: con la CA verificata la registrazione riesce, con o senza catena nel file del certificato). Per ogni device Shipyard genera un certificato di bootstrap (`CN=<deviceId>`, client auth, 30 giorni) firmato da quella CA; DPS lo valida contro il gruppo e la richiesta di registrazione include la CSR. Le chiavi private (`bootstrap-ca-private-key.pem`, `bootstrap-private-key.pem`, `device-private-key.pem`) non lasciano il computer.
 
 La CA di bootstrap non ha niente a che fare con la Root e la Issuing CA ADR: le chiavi di queste ultime sono gestite da Azure e non possono firmare certificati di bootstrap. Il certificato di bootstrap serve solo a presentarsi a DPS; per parlare con IoT Hub il device usa il certificato operativo emesso dalla CA ADR.
 
@@ -38,9 +38,11 @@ catena per collegarsi a IoT Hub
 
 Eseguire le procedure nell'ordine:
 
-1. `azure-iot-adr`: namespace, Root CA, Issuing CA e certificate policy;
-2. `azure-iot-hub`: DPS, IoT Hub, link ADR ed enrollment group;
-3. `azure-iot-hub-device`: credenziali e provisioning del device.
+1. `azure-iot-adr`: namespace ADR (serve solo per la modalita' ADR);
+2. `azure-iot-hub`: IoT Hub in una di tre modalita', ognuna con i propri certificati: solo Hub; Hub + DPS classico (CA self-signed del progetto, enrollment group con attestation CA); Hub + DPS + ADR (link ADR, Root CA, Issuing CA e policy, enrollment group con CA di bootstrap). La modalita' e' scritta come tag `provisioning` sull'Hub;
+3. `azure-iot-hub-device`: certificato e registrazione del device, nel flusso previsto dalla modalita' dello Hub.
+
+La procedura *Azure Certificates* (rotazione, rinnovo, elenco) e' parcheggiata in attesa della futura gestione dei certificati.
 
 Root e issuing CA devono avere nomi diversi. La convenzione consigliata e':
 
@@ -52,35 +54,34 @@ Policy:     <nome-ca>-cp
 
 La certificate policy deve riferirsi a una CA di tipo `ICA`, non alla Root.
 
-## Modalita offerte dallo step device
+## Flussi dello step device
 
-### `x509_ca`
+Lo step non chiede un metodo di autenticazione: usa sempre certificati e legge la modalita' dello Hub dal tag `provisioning` (`direct`, `dps`, `adr`). Se il tag manca la deduce in sola lettura (link ADR dello Hub, poi DPS che lo elenca, altrimenti solo Hub) e lo segnala.
+
+### Modalita `adr`
 
 E' il flusso ADR completo:
 
-1. riconferma DPS ed enrollment group;
+1. riconferma DPS ed enrollment group (vuoti = l'unico disponibile);
 2. verifica che entrambi esistano;
 3. verifica RBAC data-plane DPS;
 4. genera una chiave ECDSA NIST P-384;
 5. genera una CSR PKCS #10 firmata SHA-384 con `CN=<deviceId>`;
 6. genera il certificato di bootstrap del device, firmato dalla CA di bootstrap;
-7. esegue la registrazione DPS autenticandosi con il certificato di bootstrap (`--certificate-file-path`/`--key-file-path`) e con `--csr`;
+7. esegue la registrazione DPS autenticandosi con il certificato di bootstrap (`--certificate-file-path` punta a `bootstrap-chain.pem`, cioe' leaf + CA di bootstrap; con una CA verificata DPS accetta anche il solo leaf, la catena e' innocua; `--key-file-path` alla chiave) e con `--csr`;
 8. conserva la risposta originale e prova a esportare gli elementi X.509 riconoscibili.
 
 Il `CN` deve coincidere esattamente con il registration ID. Il certificato e' emesso dalla policy ADR collegata all'enrollment group: non si passa direttamente il nome della CA al comando di registrazione.
 
-### `x509_thumbprint`
+### Modalita `dps` (classico)
 
-E' il flusso self-signed. Il certificato non si genera in questa procedura: si crea con *Azure Certificates* (operazione «Genera certificato self-signed del device») e qui si seleziona. Sono disponibili due sorgenti:
+Senza ADR: Shipyard genera chiave e certificato leaf (`CN=<deviceId>`, client auth, 90 giorni) firmato dalla CA self-signed del progetto (`certificates/_classic-ca/`, distinta dalla CA di bootstrap ADR perche' lo stesso certificato non deve stare in due enrollment group) e registra il device a DPS presentandolo. Lo stesso certificato vale per DPS e per lo Hub. **Non ancora collaudato contro Azure.**
 
-- `existing_certificate`: seleziona `.cer`, `.crt`, `.pem`, `.pfx` o `.p12` (per esempio quello creato con Certificati) e calcola l'impronta;
-- `manual_thumbprint`: richiede impronta primaria e, opzionalmente, secondaria.
+### Modalita `direct` (solo Hub)
 
-IoT Hub memorizza soltanto i thumbprint. Non riceve il file del certificato o la chiave privata.
+Genera un certificato self-signed (365 giorni) e crea la device identity con `--auth-method x509_thumbprint`. IoT Hub memorizza soltanto il thumbprint: non riceve il file del certificato o la chiave privata.
 
-### `shared_private_key`
-
-Crea la device identity classica con chiavi simmetriche gestite da IoT Hub. E' separata dal flusso ADR di emissione del certificato operativo.
+Le chiavi simmetriche (SAS) non sono piu' supportate.
 
 ## Artefatti locali
 

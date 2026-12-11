@@ -28,6 +28,13 @@
 - Procedura guidata `azure-network-foundation` per VNet, VPN site-to-site, VM Windows privata e Azure Bastion.
 - Naming centralizzato `<project-name>-<ruolo>-<region>`, selezione ambiente e profili IP dev/test/prod.
 
+## Reference project: REST library and scenarios (planned, 2026-12-11)
+
+Shipyard becomes the reference project: a C# library that calls Azure only through REST, documented per operation, with scenarios ported from WPC2026, a CLI, the Blazor UI and JupyterSharp samples. Fabric RTI moves to a separate project, FabricShipyard. Plan: `D:\Dev\AzureIoTHarness\PLAN.md`.
+
+- Phase 0 done: [REST inventory](docs/api/INVENTORY.md), every Azure operation of WPC2026 with its REST call, api-version and current coverage in Shipyard and Forge.
+- Next: Phase 1 (`RestCore`: auth, HTTP pipeline, LRO, paging), after the open decisions in the plan.
+
 ## Prossimo
 
 - Collaudare end-to-end il pacchetto AIO su una VM Windows pulita.

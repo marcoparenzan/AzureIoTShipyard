@@ -24,6 +24,10 @@ dotnet run --project AzureIoTShipyard.Console -- scenario run S1 S2 S3 S4 S6 S7 
 
 `--trace` prints every REST request (secrets redacted). `--config-path` changes the configuration root (default: `AZURE_IOT_SHIPYARD_CONFIG_PATH`). Exit code: 0 all verifications passed, 1 a verification or a call failed, 2 wrong usage or incomplete settings. A failed verification stops the run.
 
+## Desktop
+
+In the desktop app the **Scenari** button opens the same catalogue: settings of the scenario project, a check box per scenario, live output, and a confirmation before the destructive ones (S7, S98, S99, S100). Projects are the same folders the console uses. Opened on 2026-12-12 in the real application: S1 and S5, then S99 and S100, were run from the page. Cancel and the close-the-app guard during a run were not tried.
+
 ## Catalogue
 
 | Id | What it does | Needs | Verifies |

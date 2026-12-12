@@ -15,7 +15,7 @@ public partial class Workspace
         var allowed = false;
         await InvokeAsync(() =>
         {
-            if (busy) { ConfirmClose?.Invoke(true); return; }
+            if (busy || ScenarioRunnerService?.IsRunning == true) { ConfirmClose?.Invoke(true); return; }
             if (!Dirty) { allowed = true; return; }
             var decision = ConfirmClose?.Invoke(false) ?? 0;
             if (decision == 2) allowed = true;
@@ -308,6 +308,17 @@ public partial class Workspace
     string dialog = "";
     void OpenNewProject() { if (!Locked) { newProject = ""; dialog = "project"; } }
     void OpenPrerequisites() { if (!Locked) dialog = "prerequisites"; }
+    IScenarioService? ScenarioRunnerService => ServiceProvider.GetService(typeof(IScenarioService)) as IScenarioService;
+    void OpenScenarios() { if (!Locked) dialog = "scenarios"; }
+    // Scenario projects are folders: keep the name of the current project as far as it is a valid one.
+    string ScenarioProjectName
+    {
+        get
+        {
+            var name = System.Text.RegularExpressions.Regex.Replace(Service.CurrentProject.Name, "[^A-Za-z0-9_-]+", "-").Trim('-', '_');
+            return name.Length == 0 ? "demo" : name[..Math.Min(name.Length, 40)];
+        }
+    }
     void OpenContext() { if (!Locked) dialog = "context"; }
     void CloseDialog() => dialog = "";
     static string Shown(string value) => value.Length == 0 ? "non impostato" : value;

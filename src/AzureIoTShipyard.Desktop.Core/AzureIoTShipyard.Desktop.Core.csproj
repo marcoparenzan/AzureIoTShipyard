@@ -1,1 +1,2 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><ProjectReference Include="../AzureIoTShipyard.Console/AzureIoTShipyard.Console.csproj" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net11.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><ProjectReference Include="../AzureIoTShipyard.Console/AzureIoTShipyard.Console.csproj" /></ItemGroup><ItemGroup><ProjectReference Include="../AzureIoT/Shipyard.Scenarios/Shipyard.Scenarios.csproj" /></ItemGroup>
+</Project>

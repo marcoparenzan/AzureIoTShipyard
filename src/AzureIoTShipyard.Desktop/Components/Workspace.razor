@@ -1,6 +1,7 @@
 @implements IDisposable
 @inject IDesktopService Service
 @inject IResourceInventory Inventory
+@inject IServiceProvider ServiceProvider
 
 <div class="h-screen flex flex-col overflow-hidden">
     <header class="flex flex-wrap items-center gap-3 px-5 py-3 border-b border-slate-800 bg-slate-900">
@@ -9,6 +10,7 @@
         <button class="px-3 py-2 rounded bg-sky-700" aria-label="Apri nuovo progetto" disabled="@Locked" @onclick="OpenNewProject">Nuovo progetto…</button>
         <button class="px-3 py-2 rounded bg-slate-800" disabled="@Locked" @onclick="OpenProject">Apri cartella</button>
 <button class="px-3 py-2 rounded bg-slate-800" @onclick="OpenPrerequisites">Prerequisiti</button>
+        @if(ScenarioRunnerService is not null){<button class="px-3 py-2 rounded bg-emerald-900" disabled="@Locked" @onclick="OpenScenarios">Scenari</button>}
         <span class="ml-auto text-xs text-slate-400 truncate">@Service.CurrentProject.Path</span>
     </header>
     <section aria-label="Contesto Azure del progetto" class="flex flex-wrap items-center gap-x-6 gap-y-1 px-5 py-2 border-b border-slate-800 bg-slate-900/60 text-xs text-slate-400">
@@ -142,6 +144,13 @@
         <section class="bg-slate-900 rounded-xl border border-slate-700 w-full max-w-3xl max-h-full overflow-y-auto p-6 text-sm text-slate-300">
             <Prerequisites />
             <div class="flex justify-end mt-5"><button class="px-3 py-2 rounded bg-slate-800" @onclick="CloseDialog">Chiudi</button></div>
+        </section>
+    </div>
+}
+@if(dialog == "scenarios"){
+    <div class="fixed inset-0 bg-black/70 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-label="Scenari REST">
+        <section class="bg-slate-900 rounded-xl border border-slate-700 w-full max-w-5xl max-h-full overflow-y-auto p-6 text-sm text-slate-300">
+            <Scenarios InitialProject="@ScenarioProjectName" OnClose="CloseDialog" />
         </section>
     </div>
 }

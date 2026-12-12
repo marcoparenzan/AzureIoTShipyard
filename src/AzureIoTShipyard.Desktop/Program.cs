@@ -21,6 +21,7 @@ internal static class Program
             services.AddWindowsFormsBlazorWebView();
             services.AddSingleton<IResourceInventory>(new ResourceInventoryStore(configRoot));
             services.AddSingleton<LocalPrerequisiteService>();
+            services.AddSingleton<IScenarioService>(new ScenarioService(configRoot));
             services.AddSingleton<IDesktopService>(new DesktopService(configRoot, Path.Combine(AppContext.BaseDirectory, "procedures")));
             using var provider = services.BuildServiceProvider();
             using var form = new Form { Text = "Azure IoT Shipyard", WindowState = FormWindowState.Maximized, MinimumSize = new System.Drawing.Size(1100, 700) };

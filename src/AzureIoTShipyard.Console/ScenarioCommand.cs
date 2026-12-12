@@ -1,4 +1,3 @@
-using DotNetAzureHarness.RestCore.Auth;
 using DotNetAzureHarness.RestCore.Http;
 using Shipyard.Scenarios;
 
@@ -79,34 +78,7 @@ public static class ScenarioCommand
             return 2;
         }
 
-        var scenarios = ids.Select(ScenarioCatalog.Find).ToList();
-        var settings = ScenarioSettings.Load(folder);
-        if (settings.Problems() is { Count: > 0 } problems)
-            throw new InvalidOperationException("Incomplete settings: " + string.Join("; ", problems));
-        if (settings.AzureConfigDir is { Length: > 0 } azureConfig)
-            Environment.SetEnvironmentVariable("AZURE_CONFIG_DIR", azureConfig);
-
-        using var rest = new RestClient(options: new RestClientOptions { Observer = trace ? new TextRestObserver(output) : null });
-        var context = new ScenarioContext(settings, folder, rest, new AzureCliTokenProvider().WithCache(), output.WriteLine);
-        foreach (var scenario in scenarios)
-        {
-            output.WriteLine($"== {scenario.Id} {scenario.Title}");
-            try
-            {
-                await scenario.RunAsync(context, ct);
-            }
-            catch (AzureRestException e) when (e.Claims is not null)
-            {
-                output.WriteLine(e.Message);
-                output.WriteLine($"Sign in again: az login --scope https://management.core.windows.net//.default --claims-challenge {e.Claims}");
-                return 1;
-            }
-
-            // A failed verification makes the later scenarios meaningless.
-            if (context.Failures > 0) break;
-        }
-
-        output.WriteLine(context.Failures == 0 ? "Done: all verifications passed." : $"Done: {context.Failures} verification(s) FAILED.");
-        return context.Failures == 0 ? 0 : 1;
+        var failures = await ScenarioRunner.RunAsync(folder, ids, output.WriteLine, trace ? new TextRestObserver(output) : null, ct);
+        return failures == 0 ? 0 : 1;
     }
 }

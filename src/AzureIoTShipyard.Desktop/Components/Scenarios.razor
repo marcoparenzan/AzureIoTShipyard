@@ -1,0 +1,166 @@
+@implements IDisposable
+@inject IScenarioService Runner
+
+<div class="flex flex-col gap-4">
+    <div>
+        <h2 class="text-lg text-slate-100">Scenari REST</h2>
+        <p class="text-xs text-slate-400">Libreria C# senza SDK né PowerShell. Serve Azure CLI con login. Le chiavi restano nella cartella del progetto.</p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+        <label class="flex items-center gap-2">Progetto scenario <input class="w-48" aria-label="Progetto scenario" value="@project" disabled="@busy" @onchange="ChangeProject" /></label>
+        <button class="px-3 py-2 rounded bg-slate-700" disabled="@(busy || values.Count == 0)" @onclick="() => { Save(); }">Salva impostazioni</button>
+        <span role="status" class="text-xs text-amber-300">@status</span>
+    </div>
+
+    <details open="@openSettings">
+        <summary class="cursor-pointer text-sky-400">Impostazioni</summary>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2">
+            @foreach (var key in values.Keys.ToList())
+            {
+                <label class="text-xs">@key<input aria-label="@key" value="@values[key]" disabled="@busy" @onchange="e => values[key] = e.Value?.ToString() ?? string.Empty" /></label>
+            }
+        </div>
+    </details>
+
+    <div>
+        @foreach (var scenario in Runner.Scenarios)
+        {
+            <label class="flex gap-3 items-start border-b border-slate-800 py-1">
+                <input class="!w-4 mt-1" type="checkbox" aria-label="@scenario.Id" checked="@selected.Contains(scenario.Id)" disabled="@busy" @onchange="e => Toggle(scenario.Id, e.Value is true)" />
+                <span>
+                    <strong class="@(scenario.Destructive ? "text-red-300" : "text-sky-300")">@scenario.Id</strong> @scenario.Title
+                    <span class="block text-xs text-slate-500">@string.Join(" · ", scenario.Steps)</span>
+                </span>
+            </label>
+        }
+    </div>
+
+    @if (Chosen.Any(s => s.Destructive))
+    {
+        <label class="flex gap-2 items-center text-red-300 text-xs">
+            <input class="!w-4" type="checkbox" aria-label="Confermo le operazioni distruttive" checked="@confirmed" disabled="@busy" @onchange="e => confirmed = e.Value is true" />
+            Confermo: @string.Join(", ", Chosen.Where(s => s.Destructive).Select(s => s.Id)) cancella risorse o rende inutilizzabili delle credenziali.
+        </label>
+    }
+
+    <div class="flex gap-3">
+        <button class="px-4 py-2 rounded bg-sky-600 font-semibold" disabled="@(busy || !CanRun)" @onclick="Run">Esegui scenari</button>
+        <button class="px-4 py-2 rounded bg-red-900" disabled="@(!busy)" @onclick="() => cancellation?.Cancel()">Annulla</button>
+        <button class="ml-auto px-4 py-2 rounded bg-slate-800" disabled="@busy" @onclick="OnClose">Chiudi</button>
+    </div>
+
+    <pre aria-label="Output scenari" class="p-3 text-xs font-mono whitespace-pre-wrap rounded bg-black/40 border border-slate-800 min-h-24">@string.Join("\n", lines)</pre>
+</div>
+
+@code {
+    [Parameter] public string InitialProject { get; set; } = "demo";
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private readonly HashSet<string> selected = [];
+    private readonly List<string> lines = [];
+    private Dictionary<string, string> values = [];
+    private string project = "demo", status = "";
+    private bool busy, confirmed, openSettings, disposed;
+    private CancellationTokenSource? cancellation;
+
+    private IEnumerable<ScenarioInfo> Chosen => Runner.Scenarios.Where(s => selected.Contains(s.Id));
+    private bool CanRun => selected.Count > 0 && values.Count > 0 && (confirmed || !Chosen.Any(s => s.Destructive));
+
+    protected override void OnInitialized()
+    {
+        project = InitialProject;
+        Load();
+    }
+
+    private void Load()
+    {
+        values = [];
+        status = "";
+        try
+        {
+            values = new(Runner.LoadSettings(project));
+            openSettings = values.GetValueOrDefault("subscriptionId", "").Length == 0;
+        }
+        catch (Exception ex)
+        {
+            status = ex.Message;
+        }
+    }
+
+    private void ChangeProject(ChangeEventArgs e)
+    {
+        project = e.Value?.ToString() ?? "";
+        confirmed = false;
+        Load();
+    }
+
+    private void Toggle(string id, bool on)
+    {
+        if (on) selected.Add(id);
+        else selected.Remove(id);
+        confirmed = false;
+    }
+
+    private bool Save()
+    {
+        try
+        {
+            var problems = Runner.SaveSettings(project, values);
+            status = problems.Count == 0 ? "Impostazioni salvate." : "Da completare: " + string.Join("; ", problems);
+            return problems.Count == 0;
+        }
+        catch (Exception ex)
+        {
+            status = ex.Message;
+            return false;
+        }
+    }
+
+    private async Task Run()
+    {
+        if (!Save()) return;
+        busy = true;
+        status = "In esecuzione…";
+        lines.Clear();
+        cancellation = new CancellationTokenSource();
+        try
+        {
+            // Catalogue order, whatever the order of the clicks.
+            var failures = await Runner.RunAsync(project, [.. Chosen.Select(s => s.Id)], Append, cancellation.Token);
+            status = failures == 0 ? "Completato." : $"{failures} verifiche FALLITE.";
+        }
+        catch (OperationCanceledException)
+        {
+            status = "Annullato.";
+        }
+        catch (Exception ex)
+        {
+            status = "Errore.";
+            lines.Add(ex.Message);
+        }
+        finally
+        {
+            busy = false;
+            confirmed = false;
+            cancellation.Dispose();
+            cancellation = null;
+        }
+    }
+
+    private void Append(string line)
+    {
+        if (disposed) return;
+        _ = InvokeAsync(() =>
+        {
+            lines.Add(line);
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        cancellation?.Cancel();
+    }
+}

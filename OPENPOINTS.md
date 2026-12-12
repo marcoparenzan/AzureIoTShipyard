@@ -67,7 +67,8 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 ## 2026-12-12: edge module (`Shipyard.Edge`), not run live
 
 - Arc and IoT Operations are covered only by tests with a fake machine, cluster and Azure.
-- To verify live: the device body (`location` is taken from the Device Registry namespace, OPC UA `endpointType` `Microsoft.OpcUa`); the api-versions of Key Vault, connected clusters and IoT Operations instances. Verified live: steps 1 to 4 (k3s with the Arc issuer, `cluster-connect` and `custom-locations` enabled, agent auto-upgrade off).\n- `connectivityStatus` appears in Azure some minutes after the agents connect or k3s restarts (5 to 6 in the runs here).
+- To verify live: the device body (`location` is taken from the Device Registry namespace, OPC UA `endpointType` `Microsoft.OpcUa`); the api-versions of Key Vault, connected clusters and IoT Operations instances. Verified live: steps 1 to 4 (k3s with the Arc issuer, `cluster-connect` and `custom-locations` enabled, agent auto-upgrade off).
+- `connectivityStatus` appears in Azure some minutes after the agents connect or k3s restarts (5 to 6 in the runs here).
 - On a machine where WSL is limited (`.wslconfig`, `memory=`), the module does not check that there is enough memory for Arc and IoT Operations.
 - `az iot ops secretsync enable` and `identity assign` were kept in the CLI without checking whether plain ARM calls would do.
 - Not carried over from the procedures: k9s and kubectl installation (WSL and Windows), the fixed tags of the Arc cluster, writing `~/.kube/config`.

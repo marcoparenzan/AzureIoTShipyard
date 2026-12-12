@@ -5,6 +5,14 @@ using Spectre.Console;
 // inizializza la configurazione esterna e cede il controllo a ShipyardApp.
 try
 {
+    // "scenario ..." runs the REST scenarios and does not need the PowerShell catalogue.
+    if (args.Length > 0 && args[0] == "scenario")
+    {
+        using var cancel = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancel.Cancel(); };
+        return await ScenarioCommand.RunAsync(args[1..], Console.Out, cancel.Token);
+    }
+
     var options = CommandLineOptions.Parse(args);
     var proceduresRoot = options.Root is not null
         ? Path.GetFullPath(options.Root)

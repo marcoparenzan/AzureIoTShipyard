@@ -79,6 +79,14 @@ public sealed class DpsEnrollments
         return response.Json()!;
     }
 
+    /// <summary>Deletes the registration record of a device. False when there was none.</summary>
+    public async Task<bool> DeleteRegistrationAsync(string registrationId, CancellationToken ct = default)
+    {
+        var uri = new Uri($"https://{host}/registrations/{Uri.EscapeDataString(registrationId)}?api-version={ApiVersions.DpsService}");
+        var response = await rest.SendAsync(new RestRequest(HttpMethod.Delete, uri) { Auth = auth, AcceptStatus = [404] }, ct).ConfigureAwait(false);
+        return response.StatusCode != 404;
+    }
+
     /// <summary>Deletes a group. False when it did not exist.</summary>
     public async Task<bool> DeleteGroupAsync(string id, CancellationToken ct = default)
     {

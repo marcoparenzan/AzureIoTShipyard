@@ -2,6 +2,15 @@
 
 Items that are not finished, not verified, or waiting for a decision. Plan decisions D1–D10 are tracked in [docs/PLAN.md](docs/PLAN.md).
 
+## Scenarios — phase 5, first part (2026-12-12)
+
+- **Verified live in one CLI run**: S1–S4, S6–S9, S99.
+- S1 only checks the infrastructure; it does not create it. S5 and S10–S15 are not implemented; no `--dry-run`, `--json`, menu or UI entry.
+- No offline test of the scenario flows (only catalogue and settings).
+- The console project now references the libraries, so `AzureIoTShipyard.Desktop.Core` gets them transitively.
+
+- **Intermittent test failure, not identified**: on 2026-12-12 one of the 27 tests of `AzureIoT.Pki.Tests` failed once (first run right after a build); 86 further runs passed and the test name was not captured. Next time run with `--logger "trx" --results-directory D:\Dev\BuildArtifacts\logs` to keep it.
+
 ## REST library — phase 4, first part (`AzureIoT.Device`, 2026-12-12)
 
 - **Verified live**: CA upload and verification, enrollment group with the ADR issuer, HTTPS registration with CSR, operational certificate, telemetry accepted by the hub; all removed afterwards. This closes the point about a device registering with the `AzureIoT.Pki` PKI and the INVENTORY point about DPS registration over HTTPS.

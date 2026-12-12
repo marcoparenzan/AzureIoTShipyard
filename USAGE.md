@@ -13,6 +13,13 @@ dotnet build src/AzureIoT/AzureIoT.Rest
 dotnet test  src/AzureIoT/AzureIoT.Rest.Tests
 dotnet build src/AzureIoT/AzureIoT.Device
 dotnet test  src/AzureIoT/AzureIoT.Device.Tests
+dotnet test  src/AzureIoT/Shipyard.Scenarios.Tests
+```
+
+Run the REST scenarios (details in [docs/SCENARIOS.md](docs/SCENARIOS.md)):
+
+```powershell
+dotnet run --project src/AzureIoTShipyard.Console -- scenario list
 ```
 
 Use and reference: [docs/api/RESTCORE.md](docs/api/RESTCORE.md), [docs/api/PKI.md](docs/api/PKI.md).

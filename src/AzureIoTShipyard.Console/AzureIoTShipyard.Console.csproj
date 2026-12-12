@@ -21,5 +21,6 @@
 
   <ItemGroup>
     <PackageReference Include="Spectre.Console" Version="0.57.2" />
+    <ProjectReference Include="../AzureIoT/Shipyard.Scenarios/Shipyard.Scenarios.csproj" />
   </ItemGroup>
 </Project>

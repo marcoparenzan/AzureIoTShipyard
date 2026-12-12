@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Shipyard.Scenarios</RootNamespace>
+    <Description>Azure IoT Shipyard scenarios: named, rerunnable sequences of REST and device operations with verification and teardown.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AzureIoT.Rest/AzureIoT.Rest.csproj" />
+    <ProjectReference Include="../AzureIoT.Device/AzureIoT.Device.csproj" />
+  </ItemGroup>
+</Project>

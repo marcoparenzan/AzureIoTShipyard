@@ -82,6 +82,7 @@ Setup iniziale consigliato:
 - [AzureIoT.Pki](docs/api/PKI.md): local CAs, bootstrap credentials, CSRs for ADR, ADR issued chains, chain validation, signed payloads (Phase 2).
 - [AzureIoT.Rest](docs/api/REST.md): typed REST operations for resource groups, IoT Hub, DPS and ADR (Phase 3, in progress).
 - [AzureIoT.Device](docs/api/DEVICE.md): the device side over HTTPS with X.509: DPS registration with an ADR certificate request, telemetry (Phase 4, in progress).
+- [Scenarios](docs/SCENARIOS.md): `scenario run S4 --project <name>` from the console, with verification and teardown (Phase 5, in progress).
 - [OPENPOINTS.md](OPENPOINTS.md): what is not finished or not verified.
 - [Naming e ambienti](docs/NAMING.md): regola project/ruolo/regione, tag ambiente ed eccezioni Azure.
 - [ROADMAP.md](ROADMAP.md): evoluzione, Linux e debito noto.

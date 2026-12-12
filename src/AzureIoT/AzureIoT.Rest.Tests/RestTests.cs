@@ -103,3 +103,67 @@ public class RestTests
         Assert.Equal(["a", "b"], names);
     }
 }
+
+public class DpsTests
+{
+    [Fact]
+    public async Task Ensure_verified_ca_uploads_asks_a_code_and_verifies_with_if_match()
+    {
+        var (arm, h) = Make.Arm();
+        h.Enqueue(HttpStatusCode.NotFound, "{}")
+         .Enqueue(HttpStatusCode.OK, """{"etag":"e1","properties":{"isVerified":false}}""")
+         .Enqueue(HttpStatusCode.OK, """{"etag":"e1"}""")
+         .Enqueue(HttpStatusCode.OK, """{"properties":{"verificationCode":"ABC123"}}""")
+         .Enqueue(HttpStatusCode.OK, """{"etag":"e2"}""")
+         .Enqueue(HttpStatusCode.OK, """{"properties":{"isVerified":true}}""");
+        string? seen = null;
+        var result = await new ProvisioningServices(arm, Make.Sub, Make.Rg).EnsureVerifiedCaAsync("dps1", "ca1", [1, 2, 3], code => { seen = code; return [4, 5]; });
+        Assert.Equal("ABC123", seen);
+        Assert.True(result["properties"]!["isVerified"]!.GetValue<bool>());
+        Assert.Equal("AQID", JsonNode.Parse(h.Requests[1].Body!)!["properties"]!["certificate"]!.GetValue<string>());
+        Assert.EndsWith("/certificates/ca1/verify?api-version=2022-12-12", h.Requests[5].Uri.ToString());
+        Assert.Equal("BAU=", JsonNode.Parse(h.Requests[5].Body!)!["certificate"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Enrollment_group_body_references_the_ca_and_existing_is_kept()
+    {
+        var handler = new QueueHandler();
+        var rest = new AzureIoT.RestCore.Http.RestClient(new HttpClient(handler));
+        var dps = new DpsEnrollments(rest, new StaticTokens(), "dps1.azure-devices-provisioning.net");
+        handler.Enqueue(HttpStatusCode.NotFound, "{}").Enqueue(HttpStatusCode.OK, """{"enrollmentGroupId":"g1"}""");
+        await dps.EnsureX509CaGroupAsync("g1", "ca1");
+        Assert.Equal("https://dps1.azure-devices-provisioning.net/enrollmentGroups/g1?api-version=2021-10-01", handler.Requests[1].Uri.ToString());
+        Assert.Equal("ca1", JsonNode.Parse(handler.Requests[1].Body!)!["attestation"]!["x509"]!["caReferences"]!["primary"]!.GetValue<string>());
+        handler.Enqueue(HttpStatusCode.OK, """{"enrollmentGroupId":"g1"}""");
+        await dps.EnsureX509CaGroupAsync("g1", "other");
+        Assert.Equal(3, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Refused_write_reports_the_claims_challenge_without_the_subscription_id()
+    {
+        var (arm, h) = Make.Arm();
+        h.Enqueue(HttpStatusCode.Unauthorized, """{"error":{"code":"RequestDisallowedByAzure","message":"MFA"}}""",
+            ("WWW-Authenticate", "Bearer error=\"insufficient_claims\", claims=\"eyJhYmMiOjF9\""));
+        var ex = await Assert.ThrowsAsync<AzureIoT.RestCore.Http.AzureRestException>(() => new ResourceGroups(arm, Make.Sub).DeleteAsync("rg"));
+        Assert.Equal("eyJhYmMiOjF9", ex.Claims);
+        Assert.DoesNotContain(Make.Sub, ex.Message);
+    }
+}
+
+public class HubDeviceTests
+{
+    [Fact]
+    public async Task Create_get_and_delete_identity()
+    {
+        var handler = new QueueHandler();
+        var hub = new HubDevices(new AzureIoT.RestCore.Http.RestClient(new HttpClient(handler)), new StaticTokens(), "h1.azure-devices.net");
+        handler.Enqueue(HttpStatusCode.OK, """{"deviceId":"d1"}""").Enqueue(HttpStatusCode.NotFound, "{}").Enqueue(HttpStatusCode.NoContent);
+        await hub.CreateAsync("d1", enabled: false);
+        Assert.Equal("https://h1.azure-devices.net/devices/d1?api-version=2021-04-12", handler.Requests[0].Uri.ToString());
+        Assert.Equal("disabled", JsonNode.Parse(handler.Requests[0].Body!)!["status"]!.GetValue<string>());
+        Assert.Null(await hub.GetAsync("gone"));
+        Assert.True(await hub.DeleteAsync("d1"));
+    }
+}

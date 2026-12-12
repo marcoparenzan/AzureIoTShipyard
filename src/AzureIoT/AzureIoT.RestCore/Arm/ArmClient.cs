@@ -75,6 +75,21 @@ public sealed class ArmClient
     public Task<JsonNode?> PostAsync(string path, string apiVersion, JsonNode? body = null, CancellationToken cancellationToken = default) =>
         SendAndWaitAsync(Request(HttpMethod.Post, path, apiVersion, body), cancellationToken);
 
+    /// <summary>POST with extra headers (for example <c>If-Match</c>).</summary>
+    public Task<JsonNode?> PostAsync(string path, string apiVersion, JsonNode? body, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken = default) =>
+        SendAndWaitAsync(new RestRequest(HttpMethod.Post, BuildUri(path, apiVersion)) { Auth = auth, Body = body?.ToJsonString(JsonOptions.Compact), Headers = headers }, cancellationToken);
+
+    /// <summary>DELETE with extra headers (for example <c>If-Match</c>); false when the resource did not exist.</summary>
+    public async Task<bool> DeleteAsync(string path, string apiVersion, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken = default)
+    {
+        var request = new RestRequest(HttpMethod.Delete, BuildUri(path, apiVersion)) { Auth = auth, AcceptStatus = [404], Headers = headers };
+        var response = await rest.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response.StatusCode is 404 or 204)
+            return false;
+        await LongRunningOperation.WaitAsync(rest, request, response, Lro, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
     /// <summary>DELETE and wait for completion; false when the resource did not exist (404 or 204 without an operation).</summary>
     public async Task<bool> DeleteAsync(string path, string apiVersion, CancellationToken cancellationToken = default)
     {

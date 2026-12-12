@@ -25,11 +25,22 @@ await adr.CreateDeviceAsync("robot-01", "uksouth");
 | `ResourceGroups` | Get, Ensure, Delete, ListResources, ProviderState, RegisterProvider | `/subscriptions/{sub}/resourceGroups/{rg}`, `/providers/{ns}` | `2021-04-01` |
 | `IotHubs` | Get, List, Ensure (sku, capacity, tags), Delete, `HostName` | `…/providers/Microsoft.Devices/IotHubs/{name}` | `2023-06-30` |
 | `ProvisioningServices` | Get, Ensure (with or without linked hubs), Delete, `IdScope` | `…/providers/Microsoft.Devices/provisioningServices/{name}` | `2025-02-01-preview` |
+| `ProvisioningServices` certificates | Get, Upload, GenerateVerificationCode, Verify, Delete, `EnsureVerifiedCaAsync` (all changes with `If-Match`) | `…/provisioningServices/{dps}/certificates/{name}[/generateVerificationCode\|/verify]` | `2022-12-12` |
+| `DpsEnrollments` (data plane) | GetGroup, EnsureX509CaGroup, DeleteGroup | `https://{serviceOperationsHostName}/enrollmentGroups/{id}` | `2021-10-01` |
+| `HubDevices` (data plane) | Get, GetTwin, Create (SAS), Delete | `https://{hub}.azure-devices.net/devices/{id}`, `/twins/{id}` | `2021-04-12` |
 | `Adr` namespace | Get, Ensure, Delete | `…/providers/Microsoft.DeviceRegistry/namespaces/{ns}` | `2026-11-01` |
 | `Adr` devices | List, Get, Create, SetEnabled, Update, Delete | `…/namespaces/{ns}/registryDevices/{d}` | `2026-11-01` |
 | `Adr` profiles | ListAuthenticationProfiles, RevokeCertificates | `…/registryDevices/{d}/authenticationProfiles[/{p}/revokeCertificates]` | `2026-11-02-preview` |
 
 All api-versions are in [`ApiVersions`](../../src/AzureIoT/AzureIoT.Rest/ApiVersions.cs).
+
+## Data plane roles
+
+`DpsEnrollments` needs a DPS data role and `HubDevices` a hub data role: Owner on the subscription is not enough. Token resources: `https://azure-devices-provisioning.net` and `https://iothubs.azure.net`.
+
+## Refused writes (MFA)
+
+When the tenant wants MFA, ARM answers 401 with `WWW-Authenticate: … claims="…"`. `AzureRestException.Claims` holds that value; sign in again with it (`az login --claims-challenge …`). Exception messages never contain subscription ids.
 
 ## Observed live (2026-12-12)
 
@@ -39,8 +50,10 @@ All api-versions are in [`ApiVersions`](../../src/AzureIoT/AzureIoT.Rest/ApiVers
 
 | What | Result |
 |---|---|
-| Paths, api-versions, bodies, LRO wait, paging, Ensure-without-overwrite | 6 offline tests, passed |
+| Paths, api-versions, bodies, LRO wait, paging, Ensure-without-overwrite, `If-Match`, claims challenge | 10 offline tests, passed |
 | Against Azure, read-only (2026-12-12) | resource group, provider, resources, hubs, DPS, ADR namespace, devices, authentication profile: passed |
 | Against Azure, writes (2026-12-12) | ADR registry device create, disable, get, delete: passed (needs a token with MFA, see OPENPOINTS). Hub, DPS and namespace writes: **not run** |
+| DPS CA upload, proof of possession with `AzureIoT.Pki`, second run unchanged, X.509 enrollment group, delete of both (`shy-ca-test`, `shy-group-test`) | passed (2026-12-12) |
+| IoT Hub device identity create (SAS), get, twin, delete (`shy-test-01`) | passed (2026-12-12) |
 
-Not yet implemented in this step: DPS CA certificates (verification code, proof of possession: need `If-Match`), enrollment groups, hub data plane (identities, certificates acceptance), ADR certificate authorities and policies, groups, jobs.
+Not yet implemented: hub certificates and device acceptance check, ADR certificate authorities, policies, groups, jobs. A device **registration** through DPS with these certificates belongs to `AzureIoT.Device` (phase 4).

@@ -10,6 +10,8 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 - **Claims challenge not handled by the library**: `RestClient` should surface the `claims` value in `AzureRestException`, and the token providers should be able to pass it to the sign-in.
 - **Exception messages contain the full request URL, hence the subscription id**: `AzureRestException` should redact ids (as the recorder does) before being logged or shown.
 - **Test environment (D9)**: resource group `rg-iot26-dev-uks-001` (uksouth). It is **not empty**: it holds the WPC demo resources. The user allowed destroying everything in it (2026-12-12). Even so, live tests use their own name prefix and delete only what they created, unless a full cleanup is asked for. Ids are kept in `D:\Configurations\AzureIoTShipyard\live.json`, outside the repos.
+- **DPS and hub data plane verified live (2026-12-12)**: CA verification with the certificates of `AzureIoT.Pki` (this also closes the phase 2 point about DPS accepting its CA and verification certificates), X.509 enrollment group, hub device identity. Everything created was deleted. Not yet proved: a device registering with that PKI (phase 4).
+- **Library still does not sign in with a claims challenge by itself**: it only exposes `AzureRestException.Claims`.
 - **ADR namespace body** in `Adr.EnsureNamespaceAsync` (SystemAssigned identity, empty properties) is a guess from the CLI source: verify before relying on it.
 - **`revokeCertificates` body and result** not verified (preview api-version).
 - **api-versions to pin live**: DPS `2025-02-01-preview` and hub `2023-06-30` are from knowledge, not yet read from the live service.

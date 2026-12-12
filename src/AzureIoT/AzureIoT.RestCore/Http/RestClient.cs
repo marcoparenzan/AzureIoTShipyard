@@ -153,8 +153,12 @@ public sealed class RestClient : IDisposable
             if (!result.IsSuccess && !request.AcceptStatus.Contains(result.StatusCode))
             {
                 var (code, msg, requestId) = ErrorParser.Parse(result);
-                throw new AzureRestException(request.Method.Method, redactor.Uri(request.Uri), result.StatusCode,
-                    code, msg is null ? null : redactor.Text(msg), requestId, redactor.Body(result.Body));
+                // Exception messages end up in consoles and logs: always without subscription ids.
+                throw new AzureRestException(request.Method.Method, Redactor.ForRecording.Uri(request.Uri), result.StatusCode,
+                    code, msg is null ? null : Redactor.ForRecording.Text(msg), requestId, Redactor.ForRecording.Body(result.Body))
+                {
+                    Claims = ErrorParser.Claims(result.Header("WWW-Authenticate")),
+                };
             }
 
             return result;

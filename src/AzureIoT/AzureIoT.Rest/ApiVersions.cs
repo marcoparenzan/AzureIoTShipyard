@@ -17,6 +17,15 @@ public static class ApiVersions
     /// <summary>DPS ARM resource (<c>Microsoft.Devices/provisioningServices</c>). Read live 2026-12-12 (see the live notes).</summary>
     public const string ProvisioningServices = "2025-02-01-preview";
 
+    /// <summary>DPS CA certificates (ARM).</summary>
+    public const string DpsCertificates = "2022-12-12";
+
+    /// <summary>DPS service API (enrollment groups, data plane).</summary>
+    public const string DpsService = "2021-10-01";
+
+    /// <summary>IoT Hub service data plane (identities, twins).</summary>
+    public const string HubService = "2021-04-12";
+
     /// <summary>ADR namespaces and registry devices. Used live by WPC and Forge.</summary>
     public const string Adr = "2026-11-01";
 

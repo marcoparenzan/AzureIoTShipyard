@@ -40,6 +40,12 @@ public sealed class AzureRestException : Exception
     /// <summary>The redacted response body.</summary>
     public string? Body { get; }
 
+    /// <summary>
+    /// The claims challenge (base64) of <c>WWW-Authenticate</c>, when the service wants a stronger sign-in, for example MFA.
+    /// Sign in again with it (<c>az login --claims-challenge</c>).
+    /// </summary>
+    public string? Claims { get; init; }
+
     private static string Compose(string method, string uri, int status, string? code, string? message) =>
         $"{method} {uri} -> {status}" + (code is null ? "" : $" {code}") + (message is null ? "" : $": {message}");
 }
@@ -107,6 +113,15 @@ internal static partial class ErrorParser
         return (code, message, requestId);
     }
 
+    /// <summary>The <c>claims="..."</c> value of a <c>WWW-Authenticate</c> header, or null.</summary>
+    public static string? Claims(string? wwwAuthenticate)
+    {
+        if (wwwAuthenticate is null)
+            return null;
+        var m = ClaimsValue().Match(wwwAuthenticate);
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var p) ? p.ValueKind switch
         {
@@ -114,6 +129,9 @@ internal static partial class ErrorParser
             JsonValueKind.Number => p.GetRawText(),
             _ => null,
         } : null;
+
+    [GeneratedRegex("claims=\"([A-Za-z0-9+/=_-]+)\"")]
+    private static partial Regex ClaimsValue();
 
     [GeneratedRegex(@"ErrorCode:([A-Za-z0-9]+);?(.*)", RegexOptions.Singleline)]
     private static partial Regex HubErrorCode();

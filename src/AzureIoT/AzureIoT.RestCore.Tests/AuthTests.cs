@@ -233,3 +233,21 @@ public class AuthTests
         public ValueTask<AccessToken> GetTokenAsync(string resource, CancellationToken cancellationToken = default) => ValueTask.FromResult(f(resource));
     }
 }
+
+public class AzureCliOutputTests
+{
+    [Fact]
+    public void Notice_before_the_json_is_skipped()
+    {
+        var t = AzureCliTokenProvider.Parse("WARNING: something\n{\"accessToken\":\"abc\",\"expires_on\":1900000000}", DateTimeOffset.UtcNow);
+        Assert.Equal("abc", t.Token);
+    }
+
+    [Fact]
+    public void Output_without_json_gives_a_clear_error()
+    {
+        var ex = Assert.Throws<TokenAcquisitionException>(() => AzureCliTokenProvider.Parse("Do you want to continue? (Y/n): ", DateTimeOffset.UtcNow));
+        Assert.Contains("did not return JSON", ex.Message);
+        Assert.Contains("auto-upgrade", ex.Message);
+    }
+}

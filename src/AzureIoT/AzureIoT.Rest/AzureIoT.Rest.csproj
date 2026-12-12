@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AzureIoT.Rest</RootNamespace>
+    <Description>Azure IoT operations over REST only: resource groups, IoT Hub, DPS, Azure Device Registry. Built on AzureIoT.RestCore, no SDK, no CLI.</Description>
+    <PackageTags>azure;iot;rest;dps;adr</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AzureIoT.RestCore/AzureIoT.RestCore.csproj" />
+    <InternalsVisibleTo Include="AzureIoT.Rest.Tests" />
+  </ItemGroup>
+</Project>

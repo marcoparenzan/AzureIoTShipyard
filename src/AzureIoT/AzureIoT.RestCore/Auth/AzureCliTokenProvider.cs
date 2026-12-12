@@ -70,7 +70,16 @@ public sealed partial class AzureCliTokenProvider : ITokenProvider
     /// <summary>Reads the CLI output: <c>accessToken</c> and <c>expires_on</c> (epoch seconds) or the older <c>expiresOn</c> (local time).</summary>
     internal static AccessToken Parse(string json, DateTimeOffset now)
     {
-        using var doc = JsonDocument.Parse(json);
+        // Some az versions print notices (for example the auto-upgrade prompt) on stdout before the JSON.
+        var start = json.IndexOf('{');
+        if (start < 0)
+        {
+            var seen = json.Trim().Split('\n')[0];
+            throw new TokenAcquisitionException("azure_cli", $"az did not return JSON (first line: '{(seen.Length > 120 ? seen[..120] : seen)}'). " +
+                "If az is asking to upgrade, run 'az upgrade' or 'az config set auto-upgrade.enable=no' once.");
+        }
+
+        using var doc = JsonDocument.Parse(json[start..]);
         var root = doc.RootElement;
         var token = root.TryGetProperty("accessToken", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
         if (string.IsNullOrEmpty(token))

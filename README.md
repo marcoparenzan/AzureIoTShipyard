@@ -80,6 +80,7 @@ Setup iniziale consigliato:
 - [REST inventory](docs/api/INVENTORY.md): every Azure operation of WPC2026 mapped to its REST call (Phase 0 of the REST library plan).
 - [AzureIoT.RestCore](docs/api/RESTCORE.md): authentication, SAS, HTTP pipeline, ARM, long-running operations and paging (Phase 1).
 - [AzureIoT.Pki](docs/api/PKI.md): local CAs, bootstrap credentials, CSRs for ADR, ADR issued chains, chain validation, signed payloads (Phase 2).
+- [AzureIoT.Rest](docs/api/REST.md): typed REST operations for resource groups, IoT Hub, DPS and ADR (Phase 3, in progress).
 - [OPENPOINTS.md](OPENPOINTS.md): what is not finished or not verified.
 - [Naming e ambienti](docs/NAMING.md): regola project/ruolo/regione, tag ambiente ed eccezioni Azure.
 - [ROADMAP.md](ROADMAP.md): evoluzione, Linux e debito noto.

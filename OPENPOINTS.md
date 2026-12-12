@@ -2,6 +2,14 @@
 
 Items that are not finished, not verified, or waiting for a decision. Plan decisions D1–D10 are tracked in [docs/PLAN.md](docs/PLAN.md).
 
+## REST library — phase 3, first part (`AzureIoT.Rest`, 2026-12-12)
+
+- **Not run against Azure**: the Azure CLI (2.93.0, `auto-upgrade.enable = yes`) stops on its own upgrade prompt and prints it on stdout, so `AzureCliTokenProvider` got no token. `AzureCliTokenProvider` now skips notices before the JSON and explains the problem. To unblock live runs: `az upgrade`, or `az config set auto-upgrade.enable=no`, or a device code sign-in (`DeviceCodeTokenProvider`).
+- **Test environment (D9)**: resource group `rg-iot26-dev-uks-001` (uksouth). It is **not empty**: it holds the WPC demo resources. The user allowed destroying everything in it (2026-12-12). Even so, live tests use their own name prefix and delete only what they created, unless a full cleanup is asked for. Ids are kept in `D:\Configurations\AzureIoTShipyard\live.json`, outside the repos.
+- **ADR namespace body** in `Adr.EnsureNamespaceAsync` (SystemAssigned identity, empty properties) is a guess from the CLI source: verify before relying on it.
+- **`revokeCertificates` body and result** not verified (preview api-version).
+- **api-versions to pin live**: DPS `2025-02-01-preview` and hub `2023-06-30` are from knowledge, not yet read from the live service.
+
 ## REST library — phase 2 (`AzureIoT.Pki`, 2026-12-11)
 
 - **Not verified with Azure**: whether DPS / IoT Hub accept the CAs, verification certificates and bootstrap credentials of this library. The extensions are identical to WPC's, which were accepted; the live proof comes with phase 3.

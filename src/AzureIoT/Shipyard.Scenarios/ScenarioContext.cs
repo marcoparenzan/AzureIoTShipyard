@@ -3,9 +3,9 @@ using System.Text.Json.Nodes;
 using AzureIoT.Device;
 using AzureIoT.Pki;
 using AzureIoT.Rest;
-using AzureIoT.RestCore.Arm;
-using AzureIoT.RestCore.Auth;
-using AzureIoT.RestCore.Http;
+using DotNetAzureHarness.RestCore.Arm;
+using DotNetAzureHarness.RestCore.Auth;
+using DotNetAzureHarness.RestCore.Http;
 
 namespace Shipyard.Scenarios;
 

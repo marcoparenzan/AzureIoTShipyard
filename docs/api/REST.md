@@ -1,6 +1,6 @@
 # AzureIoT.Rest
 
-Phase 3 of the [plan](../PLAN.md), first part. Typed operations over `AzureIoT.RestCore`: no SDK, no CLI.
+Phase 3 of the [plan](../PLAN.md), first part. Typed operations over `DotNetAzureHarness.RestCore`: no SDK, no CLI.
 
 - Project: `src/AzureIoT/AzureIoT.Rest` · tests: `src/AzureIoT/AzureIoT.Rest.Tests`
 - Every class takes an `ArmClient` and the scope ids. Bodies and results are `JsonNode`, so nothing hides the REST shape.

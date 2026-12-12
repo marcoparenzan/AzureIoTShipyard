@@ -138,7 +138,7 @@ public class DpsTests
     public async Task Enrollment_group_body_references_the_ca_and_existing_is_kept()
     {
         var handler = new QueueHandler();
-        var rest = new AzureIoT.RestCore.Http.RestClient(new HttpClient(handler));
+        var rest = new DotNetAzureHarness.RestCore.Http.RestClient(new HttpClient(handler));
         var dps = new DpsEnrollments(rest, new StaticTokens(), "dps1.azure-devices-provisioning.net");
         handler.Enqueue(HttpStatusCode.NotFound, "{}").Enqueue(HttpStatusCode.OK, """{"enrollmentGroupId":"g1"}""");
         await dps.EnsureX509CaGroupAsync("g1", "ca1", new AdrIssuer("ns", "ica", "cp"), ["h1.azure-devices.net"]);
@@ -158,7 +158,7 @@ public class DpsTests
         var (arm, h) = Make.Arm();
         h.Enqueue(HttpStatusCode.Unauthorized, """{"error":{"code":"RequestDisallowedByAzure","message":"MFA"}}""",
             ("WWW-Authenticate", "Bearer error=\"insufficient_claims\", claims=\"eyJhYmMiOjF9\""));
-        var ex = await Assert.ThrowsAsync<AzureIoT.RestCore.Http.AzureRestException>(() => new ResourceGroups(arm, Make.Sub).DeleteAsync("rg"));
+        var ex = await Assert.ThrowsAsync<DotNetAzureHarness.RestCore.Http.AzureRestException>(() => new ResourceGroups(arm, Make.Sub).DeleteAsync("rg"));
         Assert.Equal("eyJhYmMiOjF9", ex.Claims);
         Assert.DoesNotContain(Make.Sub, ex.Message);
     }
@@ -170,7 +170,7 @@ public class HubDeviceTests
     public async Task Create_get_and_delete_identity()
     {
         var handler = new QueueHandler();
-        var hub = new HubDevices(new AzureIoT.RestCore.Http.RestClient(new HttpClient(handler)), new StaticTokens(), "h1.azure-devices.net");
+        var hub = new HubDevices(new DotNetAzureHarness.RestCore.Http.RestClient(new HttpClient(handler)), new StaticTokens(), "h1.azure-devices.net");
         handler.Enqueue(HttpStatusCode.OK, """{"deviceId":"d1"}""").Enqueue(HttpStatusCode.NotFound, "{}").Enqueue(HttpStatusCode.NoContent);
         await hub.CreateAsync("d1", enabled: false);
         Assert.Equal("https://h1.azure-devices.net/devices/d1?api-version=2021-04-12", handler.Requests[0].Uri.ToString());

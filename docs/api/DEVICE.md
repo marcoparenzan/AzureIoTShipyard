@@ -3,7 +3,7 @@
 Phase 4 of the [plan](../PLAN.md), first part: the device side over HTTPS with X.509. No SDK, no MQTT library.
 
 - Project: `src/AzureIoT/AzureIoT.Device` · tests: `src/AzureIoT/AzureIoT.Device.Tests`
-- Uses `AzureIoT.RestCore` (HTTP pipeline) and `AzureIoT.Pki` (keys, CSR, certificates).
+- Uses `DotNetAzureHarness.RestCore` (HTTP pipeline) and `AzureIoT.Pki` (keys, CSR, certificates).
 
 ```csharp
 using var boot = fleetCa.IssueBootstrapCredential("robot-01");    // done by the factory

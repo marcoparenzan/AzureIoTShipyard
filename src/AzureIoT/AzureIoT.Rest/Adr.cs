@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using AzureIoT.RestCore.Arm;
+using DotNetAzureHarness.RestCore.Arm;
 
 namespace AzureIoT.Rest;
 

@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
-using AzureIoT.RestCore.Auth;
-using AzureIoT.RestCore.Http;
+using DotNetAzureHarness.RestCore.Auth;
+using DotNetAzureHarness.RestCore.Http;
 
 namespace AzureIoT.Rest;
 

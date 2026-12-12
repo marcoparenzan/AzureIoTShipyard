@@ -1,5 +1,5 @@
-using AzureIoT.RestCore.Auth;
-using AzureIoT.RestCore.Http;
+using DotNetAzureHarness.RestCore.Auth;
+using DotNetAzureHarness.RestCore.Http;
 using Shipyard.Scenarios;
 
 namespace AzureIoTShipyard;

@@ -33,11 +33,10 @@ Una procedura rappresenta un tipo di risorsa e può dichiarare `order` (posizion
 
 ## REST library (`src/AzureIoT/`, from December 2026)
 
-- `AzureIoT.RestCore`: the REST foundation. It covers Entra ID tokens without MSAL, IoT Hub/DPS SAS, the HTTP pipeline (retries, dry run, redaction, observer/recorder), ARM resource ids, long-running operations and paging. It has no package dependencies. Details: [docs/api/RESTCORE.md](docs/api/RESTCORE.md).
-- `AzureIoT.RestCore.Tests`: offline tests (fake HTTP handler and clock).
+- The REST foundation is the package `DotNetAzureHarness.RestCore` (local feed), from [DotNetAzureHarness](https://github.com/marcoparenzan/DotNetAzureHarness); it lived here until 2026-12-12.
 - `AzureIoT.Pki` (+ `.Tests`): local PKI. It covers P-384 CAs, bootstrap credentials, CSRs, verification certificates, ADR issued chains, chain validation with the ADR-extension tolerance, and signed payloads. It makes no Azure call. Details: [docs/api/PKI.md](docs/api/PKI.md).
-- `AzureIoT.Rest` (+ `.Tests`): ARM and data-plane operations on RestCore: resource groups, IoT Hub, DPS (CA certificates, enrollment groups), ADR namespace and devices, hub identities. Details: [docs/api/REST.md](docs/api/REST.md).
-- `AzureIoT.Device` (+ `.Tests`): the device side over HTTPS with X.509 (DPS registration with CSR, telemetry), on RestCore and Pki. Details: [docs/api/DEVICE.md](docs/api/DEVICE.md).
+- `AzureIoT.Rest` (+ `.Tests`): ARM and data-plane operations on `DotNetAzureHarness.RestCore`: resource groups, IoT Hub, DPS (CA certificates, enrollment groups), ADR namespace and devices, hub identities. Details: [docs/api/REST.md](docs/api/REST.md).
+- `AzureIoT.Device` (+ `.Tests`): the device side over HTTPS with X.509 (DPS registration with CSR, telemetry), on RestCore and `AzureIoT.Pki`. Details: [docs/api/DEVICE.md](docs/api/DEVICE.md).
 - `Shipyard.Scenarios` (+ `.Tests`): named scenarios with verification and teardown on Rest and Device, run by the `scenario` command of the console; project files (with private keys) in the configuration folder, outside the repository. Details: [docs/SCENARIOS.md](docs/SCENARIOS.md).
 - Coming next, as defined in [docs/PLAN.md](docs/PLAN.md): the rest of phases 3–5, then FabricShipyard and the UI.
 - The projects under `src/AzureIoT/` share `src/AzureIoT/Directory.Build.props` (net11.0, warnings as errors, MIT, build output in `D:\Dev\BuildArtifacts\AzureIoTShipyard\`).

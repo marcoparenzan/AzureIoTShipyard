@@ -44,7 +44,7 @@ Target:
                  │   + ADR + EG + DU)   PEM, verification)                                        │
                  │        └──────────────┬──────────────────────┘                                │
                  │                       ▼                                                        │
-                 │                 Azure.RestCore  (auth, HTTP pipeline, LRO, paging, errors)     │
+                 │                DotNetAzureHarness.RestCore (auth, HTTP, LRO, paging, errors)  │
                  └───────────────────────┬────────────────────────────────────────────────────────┘
                                          │ package (local feed)
                  ┌───────────────────────┴──────── FabricShipyard (new project) ──────────────────┐
@@ -59,11 +59,11 @@ Target:
 
 Names are placeholders ([§9](#9-open-decisions), D1).
 
-`Azure.RestCore` is shared by both projects. It lives in Shipyard and is published as a package; FabricShipyard consumes it from the local feed (alternatively its own repository, D2).
+`DotNetAzureHarness.RestCore` is shared by both projects: a package in its own repository, consumed from the local feed (D2).
 
 ## 4. Library scope
 
-### 4.1 `Azure.RestCore`
+### 4.1 `DotNetAzureHarness.RestCore`
 
 | Area | Content |
 |---|---|
@@ -183,7 +183,7 @@ Phases 2 and 6 can run in parallel with 3–5 once phase 1 is done.
 | # | Decision | Proposal |
 |---|---|---|
 | D1 | Names | **Decided 2026-12-11:** Fabric project = FabricShipyard; libraries `AzureIoT.RestCore` / `AzureIoT.Rest` / `AzureIoT.Pki` / `AzureIoT.Device`, `Fabric.Rest` / `Fabric.Pipelines` |
-| D2 | Where `RestCore` lives | **Decided 2026-12-11:** in the Shipyard repo (`src/AzureIoT/`), published as a package when FabricShipyard needs it |
+| D2 | Where `RestCore` lives | **Changed 2026-12-12:** in `DotNetAzureHarness` (`DotNetAzureHarness.RestCore`), consumed as a package. FabricShipyard lives in the new `AzureDataHarness` and has nothing about IoT; IoT depends on Data, never the reverse |
 | D3 | Authentication providers | **Decided 2026-12-11:** device code is the dependency-free default; Azure CLI token as optional convenience; client secret, client certificate, managed identity |
 | D4 | Hub data plane auth: SAS keys or Entra only | Both; Entra default, SAS for compatibility (WPC used `iothubowner` connection strings in places) |
 | D5 | Blazor hosting | Keep WinForms + BlazorWebView desktop (exists, tested); a Blazor Server host could be added later from the same components |

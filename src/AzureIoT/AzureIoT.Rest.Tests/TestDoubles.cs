@@ -1,8 +1,8 @@
 using System.Net;
 using System.Text;
-using AzureIoT.RestCore.Auth;
-using AzureIoT.RestCore.Arm;
-using AzureIoT.RestCore.Http;
+using DotNetAzureHarness.RestCore.Auth;
+using DotNetAzureHarness.RestCore.Arm;
+using DotNetAzureHarness.RestCore.Http;
 
 namespace AzureIoT.Rest.Tests;
 

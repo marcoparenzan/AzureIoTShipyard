@@ -5,8 +5,6 @@
 Requirements: .NET 11 SDK. No other dependency (the Azure CLI is optional, used only by `AzureCliTokenProvider`).
 
 ```powershell
-dotnet build src/AzureIoT/AzureIoT.RestCore
-dotnet test  src/AzureIoT/AzureIoT.RestCore.Tests
 dotnet build src/AzureIoT/AzureIoT.Pki
 dotnet test  src/AzureIoT/AzureIoT.Pki.Tests
 dotnet build src/AzureIoT/AzureIoT.Rest
@@ -22,7 +20,9 @@ Run the REST scenarios (details in [docs/SCENARIOS.md](docs/SCENARIOS.md)):
 dotnet run --project src/AzureIoTShipyard.Console -- scenario list
 ```
 
-Use and reference: [docs/api/RESTCORE.md](docs/api/RESTCORE.md), [docs/api/PKI.md](docs/api/PKI.md).
+The libraries need the package `DotNetAzureHarness.RestCore` in the local NuGet feed: build it first with `dotnet pack` in DotNetAzureHarness.
+
+Use and reference: [docs/api/PKI.md](docs/api/PKI.md).
 
 ## Desktop Windows Forms / Blazor Hybrid
 

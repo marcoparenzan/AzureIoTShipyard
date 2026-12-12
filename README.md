@@ -78,7 +78,7 @@ Setup iniziale consigliato:
 - [Guida per presentazioni e corsi](docs/TEACHING-GUIDE.md): scaletta demo, concetti e laboratori; [presentazione pronta](docs/lessons/IoT-Hub-ADR-Lezione.pptx) (31 slide con note; copia di lavoro in `D:\Dev\2026\IoTHub\WPC2026`).
 - [REST library plan](docs/PLAN.md): Shipyard as the reference project, REST-only libraries, scenarios, FabricShipyard.
 - [REST inventory](docs/api/INVENTORY.md): every Azure operation of WPC2026 mapped to its REST call (Phase 0 of the REST library plan).
-- [AzureIoT.RestCore](docs/api/RESTCORE.md): authentication, SAS, HTTP pipeline, ARM, long-running operations and paging (Phase 1).
+- [DotNetAzureHarness.RestCore](https://github.com/marcoparenzan/DotNetAzureHarness): the REST foundation used by these libraries, a package from the local feed.
 - [AzureIoT.Pki](docs/api/PKI.md): local CAs, bootstrap credentials, CSRs for ADR, ADR issued chains, chain validation, signed payloads (Phase 2).
 - [AzureIoT.Rest](docs/api/REST.md): typed REST operations for resource groups, IoT Hub, DPS and ADR (Phase 3, in progress).
 - [AzureIoT.Device](docs/api/DEVICE.md): the device side over HTTPS with X.509: DPS registration with an ADR certificate request, telemetry (Phase 4, in progress).

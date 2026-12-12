@@ -1,7 +1,7 @@
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Nodes;
 using AzureIoT.Pki;
-using AzureIoT.RestCore.Http;
+using DotNetAzureHarness.RestCore.Http;
 
 namespace AzureIoT.Device;
 

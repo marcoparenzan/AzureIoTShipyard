@@ -23,9 +23,9 @@ The **Edge** module goes from a Windows machine to Azure IoT Operations. Run the
 | Step | Does | Needs |
 |---|---|---|
 | 1. Distribution and Linux user | `wsl --install` when missing, a default user with sudo | administrator only when WSL itself is missing |
-| 2. Install k3s | k3s, a kubeconfig in `~/.kube/k3s-{distro}.yaml`, a scheduled task that keeps WSL on | |
+| 2. Install k3s | k3s, the Linux limits IoT Operations asks for, a kubeconfig in `~/.kube/k3s-{distro}.yaml`, a scheduled task that keeps WSL on, without a window | |
 | 3. Providers and resource group | REST | |
-| 4. Connect the cluster | `az connectedk8s connect` from Windows | Azure CLI, `az login` |
+| 4. Connect the cluster | `az connectedk8s connect` from Windows, agents upgraded by hand; k3s restarted with the Arc OIDC issuer; `cluster-connect` and `custom-locations` enabled | Azure CLI, `az login` |
 | 5-6. Key Vault, managed identities | REST | |
 | 7-10. Prepare, create, secret sync, identity | `az iot ops ...` | Azure CLI, a Device Registry namespace and a schema registry |
 

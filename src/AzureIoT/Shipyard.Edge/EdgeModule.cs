@@ -16,7 +16,9 @@ public sealed class EdgeModule : IHarnessModule
 
     private const string KeyVaultApi = "2023-07-01";
     private const string IdentityApi = "2024-11-30";
-    private const string ArcApi = "2024-01-01";
+    // The first GA version that returns the OIDC issuer.
+    private const string ArcApi = "2026-05-01";
+    private const string CustomLocationsAppId = "bc313c14-388c-4e7d-a58e-70017303ee3b"; // public id of the Microsoft application
     private const string CustomLocationApi = "2021-08-15";
     private const string InstanceApi = "2026-10-01";
     private const string DeviceRegistryApi = "2026-11-01";
@@ -172,6 +174,9 @@ public sealed class EdgeModule : IHarnessModule
             # After a restart of WSL the service can be found disabled and stopped: enable it explicitly and check.
             systemctl enable --now k3s
             test "$(systemctl is-enabled k3s)" = enabled
+            # Limits asked by IoT Operations.
+            printf '%s\n' fs.inotify.max_user_instances=8192 fs.inotify.max_user_watches=524288 fs.file-max=100000 > /etc/sysctl.d/90-shipyard-k3s.conf
+            sysctl -q -p /etc/sysctl.d/90-shipyard-k3s.conf
             """, c.Log, ct, asRoot: true);
 
         // Read, not logged: the kubeconfig holds the administrator key of the cluster.
@@ -246,8 +251,8 @@ public sealed class EdgeModule : IHarnessModule
         yield return new()
         {
             Id = "edge.arc", Group = Arc, Title = "4. Connect the cluster",
-            Description = "Connects k3s to Azure Arc, with OIDC issuer and workload identity (Azure CLI).",
-            Confirmation = "It installs the Arc agents in the cluster and creates a connected cluster in Azure.",
+            Description = "Connects k3s to Azure Arc with OIDC issuer and workload identity, then enables cluster connect and custom locations (Azure CLI).",
+            Confirmation = "It installs the Arc agents in the cluster, creates a connected cluster in Azure and restarts k3s.",
             Parameters = [Distro(), Group(), Location(), Cluster()],
             RunAsync = async (c, ct) =>
             {
@@ -260,12 +265,55 @@ public sealed class EdgeModule : IHarnessModule
                     "--kube-config", Kubeconfig(c["edge.distro"]), "--enable-oidc-issuer", "--enable-workload-identity",
                 ];
                 await az.RunAsync(["extension", "add", "--upgrade", "--name", "connectedk8s", "--yes"], c.Log, ct);
+                // As in the documentation of IoT Operations: the agents are upgraded by hand.
                 if (await ArcAsync(c, ct) is null)
-                    await az.RunAsync(["connectedk8s", "connect", "--location", c["edge.location"], .. target], c.Log, ct);
-                await az.RunAsync(["connectedk8s", "update", .. target], c.Log, ct);
-                return $"{c["edge.cluster"]} is connected to Arc.";
+                    await az.RunAsync(["connectedk8s", "connect", "--location", c["edge.location"], "--disable-auto-upgrade", .. target], c.Log, ct);
+                await az.RunAsync(["connectedk8s", "update", "--auto-upgrade", "false", .. target], c.Log, ct);
+                await UseArcIssuerAsync(c, ct);
+                await EnableCustomLocationsAsync(c, ct);
+                return $"{c["edge.cluster"]} is connected to Arc and ready for IoT Operations.";
             },
         };
+    }
+
+    /// <summary>Workload identity works only when k3s signs the service account tokens as the issuer that Arc publishes.</summary>
+    private async Task UseArcIssuerAsync(OperationContext c, CancellationToken ct)
+    {
+        string? issuer = null;
+        for (var attempt = 0; attempt < 30 && issuer is null; attempt++)
+        {
+            if (attempt > 0)
+                await delay(TimeSpan.FromSeconds(10), ct);
+            issuer = (await ArcAsync(c, ct))?["properties"]?["oidcIssuerProfile"]?["issuerUrl"]?.GetValue<string>();
+        }
+
+        // It goes into a shell script between quotes: accept only a plain https address.
+        if (!Uri.TryCreate(issuer, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps || issuer!.AsSpan().IndexOfAny("'\"\\ \r\n") >= 0)
+            throw new InvalidOperationException($"Azure gives no OIDC issuer for {c["edge.cluster"]}.");
+
+        // A file of our own in config.yaml.d: an existing config.yaml is left as it is.
+        await wsl.ScriptAsync(c["edge.distro"], """
+            set -e
+            f=/etc/rancher/k3s/config.yaml.d/90-shipyard-arc.yaml
+            new="$(printf 'kube-apiserver-arg:\n - service-account-issuer=%s\n - service-account-max-token-expiration=24h' '@ISSUER@')"
+            if [ "$(cat "$f" 2>/dev/null)" = "$new" ]; then echo 'k3s already uses the Arc issuer.'; exit 0; fi
+            mkdir -p "$(dirname "$f")"
+            printf '%s\n' "$new" > "$f"
+            systemctl restart k3s
+            echo 'k3s restarted with the Arc issuer.'
+            """.Replace("@ISSUER@", issuer, StringComparison.Ordinal), c.Log, ct, asRoot: true);
+        await WaitForNodeAsync(c, c["edge.distro"], ct);
+    }
+
+    private async Task EnableCustomLocationsAsync(OperationContext c, CancellationToken ct)
+    {
+        // The object id of the application in this tenant.
+        var lines = new List<string>();
+        await az.RunAsync(["ad", "sp", "show", "--id", CustomLocationsAppId, "--query", "id", "-o", "tsv", "--only-show-errors"], lines.Add, ct);
+        var objectId = lines.Select(l => l.Trim()).LastOrDefault(l => Guid.TryParse(l, out _))
+                       ?? throw new InvalidOperationException("The object id of the Custom Locations application could not be read from Microsoft Entra.");
+        await az.RunAsync(["connectedk8s", "enable-features", "--name", c["edge.cluster"], "--resource-group", c["edge.resourceGroup"], "--subscription", c.SubscriptionId,
+            "--kube-config", Kubeconfig(c["edge.distro"]), "--custom-locations-oid", objectId, "--features", "cluster-connect", "custom-locations"], c.Log, ct);
     }
 
     private static Task<JsonNode?> ArcAsync(OperationContext c, CancellationToken ct) =>
@@ -412,7 +460,8 @@ public sealed class EdgeModule : IHarnessModule
             return;
         c.Log("The cluster is offline: starting the keep-alive task.");
         await wsl.StartKeepAliveAsync(c["edge.distro"], c.Log, ct);
-        for (var attempt = 0; attempt < 15; attempt++)
+        // Azure shows the state some minutes after the agents connect.
+        for (var attempt = 0; attempt < 30; attempt++)
         {
             await delay(TimeSpan.FromSeconds(20), ct);
             if (await ArcAsync(c, ct) is { } now && Connected(now))
@@ -611,7 +660,9 @@ public sealed class EdgeModule : IHarnessModule
                 var distro = Wsl.Distro(c["edge.distro"]);
                 var removed = await wsl.RemoveKeepAliveAsync(distro, c.Log, ct);
                 await wsl.ScriptAsync(distro, "if [ -x /usr/local/bin/k3s-uninstall.sh ]; then /usr/local/bin/k3s-uninstall.sh; else echo 'k3s is not installed.'; fi", c.Log, ct, asRoot: true);
-                File.Delete(Kubeconfig(distro));
+                // Delete throws when the folder itself is missing.
+                if (File.Exists(Kubeconfig(distro)))
+                    File.Delete(Kubeconfig(distro));
                 return removed ? "k3s, its task and its kubeconfig are removed." : "k3s and its kubeconfig are removed (there was no task).";
             },
         };

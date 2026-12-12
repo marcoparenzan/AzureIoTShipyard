@@ -62,9 +62,13 @@ internal sealed partial class Wsl(ProcessRunner run)
 
     public static string KeepAliveTask(string distro) => "AzureIoTShipyard-WslKeepAlive-" + Distro(distro);
 
+    /// <summary>The process that keeps the distribution on. The odd duration (31 years) tells it apart from any other sleep.</summary>
+    public const string KeepAliveCommand = "sleep 1000000000";
+
     /// <summary>
     /// WSL stops a distribution seconds after its last process: k3s and the Arc agents die and Azure sees the cluster offline.
     /// A task of the user keeps one <c>wsl.exe</c> attached: at logon, now, and again every five minutes if it ended.
+    /// <c>conhost --headless</c> gives it a console without a window: started directly, it opens a terminal that the user can close.
     /// </summary>
     public static string KeepAliveXml(string distro, string user, DateTime now)
     {
@@ -87,7 +91,7 @@ internal sealed partial class Wsl(ProcessRunner run)
                 <StartWhenAvailable>true</StartWhenAvailable>
                 <RestartOnFailure><Interval>PT1M</Interval><Count>3</Count></RestartOnFailure>
               </Settings>
-              <Actions Context="Author"><Exec><Command>wsl.exe</Command><Arguments>-d {Distro(distro)} --exec sleep infinity</Arguments></Exec></Actions>
+              <Actions Context="Author"><Exec><Command>conhost.exe</Command><Arguments>--headless wsl.exe -d {Distro(distro)} --exec {KeepAliveCommand}</Arguments></Exec></Actions>
             </Task>
             """;
     }
@@ -117,6 +121,8 @@ internal sealed partial class Wsl(ProcessRunner run)
     {
         var task = KeepAliveTask(distro);
         await run("schtasks.exe", ["/End", "/TN", task], _ => { }, ct).ConfigureAwait(false);
+        // Ending the task stops conhost, not the wsl.exe under it: end the Linux process, so that wsl.exe returns.
+        await run("wsl.exe", ["-d", Distro(distro), "--exec", "pkill", "-fx", KeepAliveCommand], _ => { }, ct).ConfigureAwait(false);
         return await run("schtasks.exe", ["/Delete", "/TN", task, "/F"], onLine, ct).ConfigureAwait(false) == 0;
     }
 

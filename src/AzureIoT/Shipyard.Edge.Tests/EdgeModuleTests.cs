@@ -26,6 +26,7 @@ public sealed class EdgeModuleTests : IDisposable
             Directory.Delete(home, recursive: true);
     }
 
+    private const string CustomLocationsObject = "22222222-2222-2222-2222-222222222222";
     private int statusExit;
     private int listExit;
 
@@ -34,6 +35,12 @@ public sealed class EdgeModuleTests : IDisposable
     private Task<int> Run(string file, IReadOnlyList<string> arguments, Action<string> onLine, CancellationToken ct)
     {
         processes.Add((file, [.. arguments]));
+        if (arguments is ["ad", "sp", "show", ..])
+        {
+            onLine("WARNING: something from the CLI");
+            onLine(CustomLocationsObject);
+        }
+
         if (file == "wsl.exe" && arguments is ["--status"])
             return Task.FromResult(statusExit);
         if (file == "wsl.exe" && arguments is ["--list", ..])
@@ -137,12 +144,23 @@ public sealed class EdgeModuleTests : IDisposable
     }
 
     [Fact]
+    public async Task UninstallingAlsoEndsTheProcessThatKeptTheDistributionOn()
+    {
+        await Execute("edge.delete-k3s");
+
+        var end = processes.FindIndex(p => p.File == "schtasks.exe" && p.Args[0] == "/End");
+        var kill = processes.FindIndex(p => p.Args is ["-d", "Ubuntu-26.04", "--exec", "pkill", "-fx", "sleep 1000000000"]);
+        Assert.True(end >= 0 && kill > end);
+    }
+
+    [Fact]
     public void TheKeepAliveTaskIsValidXml()
     {
         var xml = XDocument.Parse(Wsl.KeepAliveXml("Ubuntu-26.04", @"PC\a&b", new DateTime(2026, 1, 2, 3, 4, 5)).Replace("encoding=\"UTF-16\"", "encoding=\"utf-8\""));
         var ns = xml.Root!.Name.Namespace;
 
-        Assert.Equal("-d Ubuntu-26.04 --exec sleep infinity", xml.Descendants(ns + "Arguments").Single().Value);
+        Assert.Equal("conhost.exe", xml.Descendants(ns + "Command").Single().Value);
+        Assert.Equal("--headless wsl.exe -d Ubuntu-26.04 --exec sleep 1000000000", xml.Descendants(ns + "Arguments").Single().Value);
         Assert.All(xml.Descendants(ns + "UserId"), u => Assert.Equal(@"PC\a&b", u.Value));
     }
 
@@ -166,7 +184,16 @@ public sealed class EdgeModuleTests : IDisposable
         var connect = Assert.Single(processes, p => p.File == "az" && p.Args is ["connectedk8s", "connect", ..]);
         Assert.Contains(Path.Combine(home, ".kube", "k3s-Ubuntu-26.04.yaml"), connect.Args);
         Assert.Contains(Sub, connect.Args);
-        Assert.DoesNotContain(processes, p => p.File == "wsl.exe");
+        Assert.Contains("--disable-auto-upgrade", connect.Args);
+
+        // The only Linux command gives k3s the issuer of Arc, in a file of its own.
+        var issuer = Assert.Single(processes, p => p.File == "wsl.exe");
+        Assert.Contains("'https://issuer.example/t/c/'", Script(issuer.Args));
+        Assert.Contains("config.yaml.d/90-shipyard-arc.yaml", Script(issuer.Args));
+
+        var features = Assert.Single(processes, p => p.File == "az" && p.Args is ["connectedk8s", "enable-features", ..]);
+        Assert.Contains(CustomLocationsObject, features.Args);
+        Assert.Equal(["--features", "cluster-connect", "custom-locations"], features.Args[^3..]);
     }
 
     [Fact]
@@ -199,6 +226,8 @@ public sealed class EdgeModuleTests : IDisposable
     {
         public List<(string Method, string Path, string? Body)> Requests { get; } = [];
 
+        private int clusterReads;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
@@ -206,6 +235,9 @@ public sealed class EdgeModuleTests : IDisposable
             Requests.Add((request.Method.Method, path, body));
             if (request.Method == HttpMethod.Put)
                 return Json(HttpStatusCode.OK, """{"properties":{"provisioningState":"Succeeded"}}""");
+            // Not there at the first read (so it gets connected), there afterwards.
+            if (path.EndsWith("/connectedClusters/arc-demo", StringComparison.Ordinal) && clusterReads++ > 0)
+                return Json(HttpStatusCode.OK, """{"location":"westeurope","properties":{"oidcIssuerProfile":{"issuerUrl":"https://issuer.example/t/c/"}}}""");
             if (path.EndsWith("/providers/Microsoft.IoTOperations", StringComparison.Ordinal))
                 return Json(HttpStatusCode.OK, """{"resourceTypes":[{"resourceType":"instances","locations":["West Europe","North Europe"]}]}""");
             if (path.EndsWith("/instances/aio-demo", StringComparison.Ordinal))

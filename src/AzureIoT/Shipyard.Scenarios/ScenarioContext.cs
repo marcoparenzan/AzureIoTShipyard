@@ -73,6 +73,10 @@ public sealed class ScenarioContext
         return new DpsEnrollments(rest, tokens, resource["properties"]!["serviceOperationsHostName"]!.GetValue<string>());
     }
 
+    /// <summary>Object id and kind of the identity that runs the scenarios.</summary>
+    public async Task<(string ObjectId, string Type)> CallerAsync(CancellationToken ct) =>
+        Infrastructure.ReadCaller(await tokens.GetTokenAsync(Audiences.Arm, ct).ConfigureAwait(false));
+
     /// <summary>The fleet's bootstrap CA, created on first use and never regenerated.</summary>
     public CertificateAuthority BootstrapCa() =>
         CertificateAuthority.LoadOrCreate(Path.Combine(Folder, "bootstrap-ca-" + Settings.Group), $"DPS Bootstrap CA {Settings.Group}").Ca;

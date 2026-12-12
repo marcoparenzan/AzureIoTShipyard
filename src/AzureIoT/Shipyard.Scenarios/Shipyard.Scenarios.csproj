@@ -8,4 +8,7 @@
     <ProjectReference Include="../AzureIoT.Rest/AzureIoT.Rest.csproj" />
     <ProjectReference Include="../AzureIoT.Device/AzureIoT.Device.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Shipyard.Scenarios.Tests" />
+  </ItemGroup>
 </Project>

@@ -14,13 +14,20 @@ public sealed class Adr(ArmClient arm, string subscriptionId, string resourceGro
     public Task<JsonNode?> GetNamespaceAsync(CancellationToken ct = default) =>
         arm.GetOrNullAsync(Namespace.ToString(), ApiVersions.Adr, ct);
 
-    /// <summary>Creates the namespace when missing and returns it. Body not yet verified live: see OPENPOINTS.</summary>
-    public async Task<JsonNode> EnsureNamespaceAsync(string location, CancellationToken ct = default)
+    /// <summary>Creates the namespace (with its system identity, also used outbound) when missing and returns it.</summary>
+    public async Task<JsonNode> EnsureNamespaceAsync(string location, CancellationToken ct = default, IReadOnlyDictionary<string, string>? tags = null)
     {
         var existing = await GetNamespaceAsync(ct).ConfigureAwait(false);
         if (existing is not null)
             return existing;
-        var body = new JsonObject { ["location"] = location, ["identity"] = new JsonObject { ["type"] = "SystemAssigned" }, ["properties"] = new JsonObject() };
+        var body = new JsonObject
+        {
+            ["location"] = location,
+            ["identity"] = new JsonObject { ["type"] = "SystemAssigned" },
+            ["properties"] = new JsonObject { ["outboundIdentity"] = new JsonObject { ["type"] = "SystemAssigned" } },
+        };
+        if (tags is { Count: > 0 })
+            body["tags"] = ResourceGroups.Tags(tags);
         return (await arm.PutAsync(Namespace.ToString(), ApiVersions.Adr, body, ct).ConfigureAwait(false))!;
     }
 
@@ -85,4 +92,83 @@ public sealed class Adr(ArmClient arm, string subscriptionId, string resourceGro
     /// <summary>Revokes the certificates of an authentication profile (preview api-version). Body and result not yet verified live.</summary>
     public Task<JsonNode?> RevokeCertificatesAsync(string device, string profile, CancellationToken ct = default) =>
         arm.PostAsync($"{DevicePath(device)}/authenticationProfiles/{profile}/revokeCertificates", ApiVersions.AdrPreview, null, ct);
+
+    /// <summary>Links a DPS to the namespace (<c>provisioning.endpoints</c>). Roles must be granted first.</summary>
+    public Task<JsonNode> LinkDpsAsync(string endpoint, string dpsResourceId, CancellationToken ct = default) =>
+        LinkAsync("provisioning", endpoint, "Microsoft.Devices/provisioningServices", dpsResourceId, ct);
+
+    /// <summary>Links an IoT Hub to the namespace (<c>messaging.endpoints</c>). Roles must be granted first.</summary>
+    public Task<JsonNode> LinkHubAsync(string endpoint, string hubResourceId, CancellationToken ct = default) =>
+        LinkAsync("messaging", endpoint, "Microsoft.Devices/IotHubs", hubResourceId, ct);
+
+    private async Task<JsonNode> LinkAsync(string section, string endpoint, string endpointType, string resourceId, CancellationToken ct)
+    {
+        var current = (await GetNamespaceAsync(ct).ConfigureAwait(false))?["properties"]?[section]?["endpoints"]?[endpoint];
+        if (current?["linkingState"]?.GetValue<string>() == "Succeeded")
+            return current.DeepClone();
+
+        var body = new JsonObject
+        {
+            ["properties"] = new JsonObject
+            {
+                [section] = new JsonObject
+                {
+                    ["endpoints"] = new JsonObject
+                    {
+                        [endpoint] = new JsonObject
+                        {
+                            ["endpointType"] = endpointType,
+                            ["resourceId"] = resourceId,
+                            ["inboundCallerIdentity"] = new JsonObject { ["type"] = "SystemAssigned" },
+                        },
+                    },
+                },
+            },
+        };
+        await arm.PatchAsync(Namespace.ToString(), ApiVersions.AdrPreview, body, ct).ConfigureAwait(false);
+
+        // The link itself completes after the PATCH: read its state until it settles.
+        for (var attempt = 0; ; attempt++)
+        {
+            var state = (await arm.GetAsync(Namespace.ToString(), ApiVersions.AdrPreview, ct).ConfigureAwait(false))?["properties"]?[section]?["endpoints"]?[endpoint];
+            var linking = state?["linkingState"]?.GetValue<string>();
+            if (linking == "Succeeded")
+                return state!.DeepClone();
+            if (linking == "Failed" || attempt >= 60)
+                throw new InvalidOperationException($"ADR link '{endpoint}' is {linking ?? "missing"}: {state?.ToJsonString()}");
+            await Task.Delay(arm.Lro.PollInterval, ct).ConfigureAwait(false);
+        }
+    }
+
+    private ResourceId CaId(string ca) => Namespace.Child("certificateAuthorities", ca);
+
+    /// <summary>Creates the namespace Root CA (ECC, service managed) when missing.</summary>
+    public Task<JsonNode> EnsureRootCaAsync(string ca, string location, CancellationToken ct = default) =>
+        EnsureAsync(CaId(ca), location, new JsonObject { ["certificateAuthorityType"] = "Root", ["keyType"] = "ECC" }, ct);
+
+    /// <summary>Creates an issuing CA signed by a Root CA of the same namespace when missing.</summary>
+    public Task<JsonNode> EnsureIssuingCaAsync(string ca, string location, string rootCa, CancellationToken ct = default) =>
+        EnsureAsync(CaId(ca), location, new JsonObject
+        {
+            ["certificateAuthorityType"] = "ICA",
+            ["keyType"] = "ECC",
+            ["issuer"] = new JsonObject { ["issuerType"] = "Microsoft", ["certificateAuthorityResourceId"] = CaId(rootCa).ToString() },
+        }, ct);
+
+    /// <summary>Creates a certificate policy (leaf validity) on an issuing CA when missing.</summary>
+    public Task<JsonNode> EnsureCertificatePolicyAsync(string ca, string policy, string location, int validityDays, CancellationToken ct = default) =>
+        EnsureAsync(CaId(ca).Child("certificatePolicies", policy), location,
+            new JsonObject { ["certificate"] = new JsonObject { ["validityPeriodInDays"] = validityDays } }, ct);
+
+    /// <summary>Deletes a certificate policy; false when it did not exist.</summary>
+    public Task<bool> DeleteCertificatePolicyAsync(string ca, string policy, CancellationToken ct = default) =>
+        arm.DeleteAsync(CaId(ca).Child("certificatePolicies", policy).ToString(), ApiVersions.AdrPreview, ct);
+
+    /// <summary>Deletes a certificate authority; false when it did not exist.</summary>
+    public Task<bool> DeleteCertificateAuthorityAsync(string ca, CancellationToken ct = default) =>
+        arm.DeleteAsync(CaId(ca).ToString(), ApiVersions.AdrPreview, ct);
+
+    private async Task<JsonNode> EnsureAsync(ResourceId id, string location, JsonObject properties, CancellationToken ct) =>
+        await arm.GetOrNullAsync(id.ToString(), ApiVersions.AdrPreview, ct).ConfigureAwait(false)
+        ?? (await arm.PutAsync(id.ToString(), ApiVersions.AdrPreview, new JsonObject { ["location"] = location, ["properties"] = properties }, ct).ConfigureAwait(false))!;
 }

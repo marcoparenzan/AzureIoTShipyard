@@ -5,8 +5,8 @@ Phase 5 of the [plan](PLAN.md). A scenario is a named, rerunnable sequence of li
 ## Prerequisites
 
 - .NET 11 SDK, Azure CLI signed in. If the tenant requires MFA for changes, use an `az` configuration folder whose token has it (setting `azureConfigDir`).
-- Existing resource group, IoT Hub, DPS and ADR namespace with issuing CA and certificate policy, all linked. The scenarios do **not** create this infrastructure yet.
-- Data roles on the DPS and on the hub (Owner is not enough).
+- A subscription with `Microsoft.Devices` and `Microsoft.DeviceRegistry` registered, and the right to create resources and role assignments (Owner, or Contributor plus User Access Administrator).
+- Infrastructure: run S0 to create it, or point the settings at an existing hub, DPS and linked ADR namespace (then you also need the data roles on DPS and hub).
 
 ## Run
 
@@ -28,6 +28,7 @@ dotnet run --project AzureIoTShipyard.Console -- scenario run S1 S2 S3 S4 S6 S7 
 
 | Id | What it does | Needs | Verifies |
 |---|---|---|---|
+| S0 | Creates resource group, ADR namespace, DPS, hub, roles, ADR links, root and issuing CA, policy (`location` setting, default `uksouth`); keeps what exists | — | — |
 | S1 | Reads resource group, hub, DPS, ADR namespace | — | they exist |
 | S2 | Creates the fleet's bootstrap CA (once) and verifies it on DPS | S1 | CA verified |
 | S3 | Enrollment group on that CA, ADR issuer, static hub | S2 | group issues from the CA |
@@ -37,6 +38,7 @@ dotnet run --project AzureIoTShipyard.Console -- scenario run S1 S2 S3 S4 S6 S7 
 | S8 | Registers after revocation | S7 | new accepted, revoked refused |
 | S9 | Disables, then enables again and registers | S4 | refused while disabled, accepted afterwards |
 | S99 | Deletes hub identity, ADR device, DPS registration, group, CA | — | — |
+| S100 | Deletes hub, DPS and ADR namespace that S0 created (tag `shipyardOwner`); the resource group stays | — | — |
 
 ## What a project stores
 
@@ -46,6 +48,8 @@ Created names start with `namePrefix` (default `shy`): CA `shy-ca-robots`, group
 
 ## Verification
 
-All of S1–S4, S6–S9 and S99 passed against Azure in one run on 2026-12-12. Offline tests cover the catalogue and the settings, not the scenario flows.
+S0 (from nothing, new names) followed by S1–S4 and S6–S9 passed against Azure on 2026-12-12. Offline tests cover the catalogue, the settings, role assignment, ADR link and caller claims, not the scenario flows.
 
-Not implemented: S1 creating the infrastructure, S5, S10–S15, `--dry-run`, `--json`, the interactive menu, the desktop UI.
+Not verified: S0 repeated over a half-created or failed link; S0 run by a service principal.
+
+Not implemented: S5, S10–S15, `--dry-run`, `--json`, the interactive menu, the desktop UI.

@@ -16,6 +16,7 @@ public static class ScenarioCatalog
     /// <summary>All scenarios, in running order.</summary>
     public static IReadOnlyList<Scenario> All { get; } =
     [
+        new("S0", "Create the infrastructure", ["resource group, ADR namespace, DPS, IoT Hub with identities", "roles, ADR links, root and issuing CA, certificate policy", "existing resources are kept"], Infrastructure.CreateAsync),
         new("S1", "Check the infrastructure", ["read resource group, hub, DPS and ADR namespace", "nothing is created"], CheckAsync),
         new("S2", "Bootstrap CA of the fleet, uploaded and verified on DPS", ["create the CA once, keys in the project folder", "upload it and prove possession"], CaAsync),
         new("S3", "Enrollment group with ADR issuance", ["group on the fleet CA", "ADR issuing CA and policy, static allocation to the hub"], GroupAsync),
@@ -25,6 +26,7 @@ public static class ScenarioCatalog
         new("S8", "New registration after revocation", ["register again", "new accepted, revoked still refused"], ReRegisterAsync),
         new("S9", "Disable and re-enable", ["disable in ADR: a valid certificate is refused", "registration fails while disabled", "re-enable and register again"], DisableAsync),
         new("S99", "Teardown", ["delete hub identity, ADR device, DPS registration, group and CA", "key files stay in the project folder"], TeardownAsync),
+        new("S100", "Delete the infrastructure", ["delete hub, DPS and ADR namespace created by S0 (recognised by tag)", "the resource group stays"], Infrastructure.DeleteAsync),
     ];
 
     /// <summary>Finds a scenario by id, ignoring case.</summary>

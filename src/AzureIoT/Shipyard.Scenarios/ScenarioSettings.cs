@@ -27,6 +27,9 @@ public sealed partial record ScenarioSettings
     /// <summary>ADR certificate policy.</summary>
     public string CertificatePolicy { get; init; } = "";
 
+    /// <summary>Region of the infrastructure created by S0. ADR, DPS and hub must share it.</summary>
+    public string Location { get; init; } = "uksouth";
+
     /// <summary>Prefix of everything the scenarios create, so that teardown only removes their own things.</summary>
     public string NamePrefix { get; init; } = "shy";
 

@@ -25,7 +25,8 @@ public sealed class IotHubs(ArmClient arm, string subscriptionId, string resourc
     /// <param name="capacity">Units. Default 1.</param>
     /// <param name="tags">Optional tags.</param>
     /// <param name="ct">Cancellation.</param>
-    public async Task<JsonNode> EnsureAsync(string name, string location, string sku = "S1", int capacity = 1, IReadOnlyDictionary<string, string>? tags = null, CancellationToken ct = default)
+    /// <param name="systemIdentity">Give the hub a system-assigned identity (needed to link it to ADR).</param>
+    public async Task<JsonNode> EnsureAsync(string name, string location, string sku = "S1", int capacity = 1, IReadOnlyDictionary<string, string>? tags = null, CancellationToken ct = default, bool systemIdentity = false)
     {
         var existing = await GetAsync(name, ct).ConfigureAwait(false);
         if (existing is not null)
@@ -38,6 +39,8 @@ public sealed class IotHubs(ArmClient arm, string subscriptionId, string resourc
         };
         if (tags is { Count: > 0 })
             body["tags"] = ResourceGroups.Tags(tags);
+        if (systemIdentity)
+            body["identity"] = new JsonObject { ["type"] = "SystemAssigned" };
         return (await arm.PutAsync(Path(name), ApiVersions.IotHubs, body, ct).ConfigureAwait(false))!;
     }
 

@@ -4,6 +4,9 @@ using AzureIoT.RestCore.Http;
 
 namespace AzureIoT.Rest;
 
+/// <summary>The ADR certificate authority and policy that issue the operational certificate to devices of a group.</summary>
+public sealed record AdrIssuer(string Namespace, string CertificateAuthority, string CertificatePolicy);
+
 /// <summary>
 /// DPS service API: enrollment groups (data plane, <c>{dps}.azure-devices-provisioning.net</c>) with an Entra token.
 /// The identity needs a DPS data role (for example "Device Provisioning Service Data Contributor"): being Owner is not enough.
@@ -41,8 +44,10 @@ public sealed class DpsEnrollments
     /// <summary>Creates a group with X.509 CA attestation when missing; an existing group is returned unchanged.</summary>
     /// <param name="id">Enrollment group id.</param>
     /// <param name="caReference">Name of a verified CA certificate of the same DPS.</param>
+    /// <param name="issuer">ADR issuance: the devices get an operational certificate from the CSR they send.</param>
+    /// <param name="hubs">Linked hubs for static allocation; empty keeps the DPS default policy.</param>
     /// <param name="ct">Cancellation.</param>
-    public async Task<JsonNode> EnsureX509CaGroupAsync(string id, string caReference, CancellationToken ct = default)
+    public async Task<JsonNode> EnsureX509CaGroupAsync(string id, string caReference, AdrIssuer? issuer = null, IReadOnlyList<string>? hubs = null, CancellationToken ct = default)
     {
         var existing = await GetGroupAsync(id, ct).ConfigureAwait(false);
         if (existing is not null)
@@ -57,6 +62,19 @@ public sealed class DpsEnrollments
             },
             ["provisioningStatus"] = "enabled",
         };
+        if (issuer is not null)
+        {
+            body["namespaceName"] = issuer.Namespace;
+            body["certificateAuthorityName"] = issuer.CertificateAuthority;
+            body["certificatePolicyName"] = issuer.CertificatePolicy;
+        }
+
+        if (hubs is { Count: > 0 })
+        {
+            body["allocationPolicy"] = "static";
+            body["iotHubs"] = new JsonArray([.. hubs.Select(h => (JsonNode)h)]);
+        }
+
         var response = await rest.SendAsync(RestRequest.Json(HttpMethod.Put, GroupUri(id), body, auth), ct).ConfigureAwait(false);
         return response.Json()!;
     }

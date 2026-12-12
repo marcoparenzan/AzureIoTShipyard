@@ -11,6 +11,8 @@ dotnet build src/AzureIoT/AzureIoT.Pki
 dotnet test  src/AzureIoT/AzureIoT.Pki.Tests
 dotnet build src/AzureIoT/AzureIoT.Rest
 dotnet test  src/AzureIoT/AzureIoT.Rest.Tests
+dotnet build src/AzureIoT/AzureIoT.Device
+dotnet test  src/AzureIoT/AzureIoT.Device.Tests
 ```
 
 Use and reference: [docs/api/RESTCORE.md](docs/api/RESTCORE.md), [docs/api/PKI.md](docs/api/PKI.md).

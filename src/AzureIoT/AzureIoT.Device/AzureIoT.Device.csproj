@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>AzureIoT.Device</RootNamespace>
+    <Description>The device side of Azure IoT over HTTPS with X.509, without SDKs: DPS registration with an ADR certificate request, and IoT Hub telemetry.</Description>
+    <PackageTags>azure;iot;device;dps;x509</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AzureIoT.RestCore/AzureIoT.RestCore.csproj" />
+    <ProjectReference Include="../AzureIoT.Pki/AzureIoT.Pki.csproj" />
+  </ItemGroup>
+</Project>

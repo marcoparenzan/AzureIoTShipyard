@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/AzureIoT/">
+    <Project Path="AzureIoT/AzureIoT.Device/AzureIoT.Device.csproj" />
+    <Project Path="AzureIoT/AzureIoT.Device.Tests/AzureIoT.Device.Tests.csproj" />
     <Project Path="AzureIoT/AzureIoT.Pki/AzureIoT.Pki.csproj" />
     <Project Path="AzureIoT/AzureIoT.Rest/AzureIoT.Rest.csproj" />
     <Project Path="AzureIoT/AzureIoT.Rest.Tests/AzureIoT.Rest.Tests.csproj" />

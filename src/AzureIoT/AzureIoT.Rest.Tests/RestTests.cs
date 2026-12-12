@@ -92,6 +92,15 @@ public class RestTests
     }
 
     [Fact]
+    public async Task Adr_finds_a_provisioned_device_by_external_id()
+    {
+        var (arm, h) = Make.Arm();
+        h.Enqueue(HttpStatusCode.OK, """{"value":[{"name":"d1-abc","properties":{"externalDeviceId":"d1"}}]}""");
+        var found = await new Adr(arm, Make.Sub, Make.Rg, "ns1").FindByExternalIdAsync("d1");
+        Assert.Equal("d1-abc", found!["name"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Adr_list_follows_next_link()
     {
         var (arm, h) = Make.Arm();
@@ -132,8 +141,11 @@ public class DpsTests
         var rest = new AzureIoT.RestCore.Http.RestClient(new HttpClient(handler));
         var dps = new DpsEnrollments(rest, new StaticTokens(), "dps1.azure-devices-provisioning.net");
         handler.Enqueue(HttpStatusCode.NotFound, "{}").Enqueue(HttpStatusCode.OK, """{"enrollmentGroupId":"g1"}""");
-        await dps.EnsureX509CaGroupAsync("g1", "ca1");
-        Assert.Equal("https://dps1.azure-devices-provisioning.net/enrollmentGroups/g1?api-version=2021-10-01", handler.Requests[1].Uri.ToString());
+        await dps.EnsureX509CaGroupAsync("g1", "ca1", new AdrIssuer("ns", "ica", "cp"), ["h1.azure-devices.net"]);
+        var sent = JsonNode.Parse(handler.Requests[1].Body!)!;
+        Assert.Equal("ica", sent["certificateAuthorityName"]!.GetValue<string>());
+        Assert.Equal("static", sent["allocationPolicy"]!.GetValue<string>());
+        Assert.Equal("https://dps1.azure-devices-provisioning.net/enrollmentGroups/g1?api-version=2026-11-02-preview", handler.Requests[1].Uri.ToString());
         Assert.Equal("ca1", JsonNode.Parse(handler.Requests[1].Body!)!["attestation"]!["x509"]!["caReferences"]!["primary"]!.GetValue<string>());
         handler.Enqueue(HttpStatusCode.OK, """{"enrollmentGroupId":"g1"}""");
         await dps.EnsureX509CaGroupAsync("g1", "other");

@@ -2,6 +2,13 @@
 
 Items that are not finished, not verified, or waiting for a decision. Plan decisions D1–D10 are tracked in [docs/PLAN.md](docs/PLAN.md).
 
+## REST library — phase 4, first part (`AzureIoT.Device`, 2026-12-12)
+
+- **Verified live**: CA upload and verification, enrollment group with the ADR issuer, HTTPS registration with CSR, operational certificate, telemetry accepted by the hub; all removed afterwards. This closes the point about a device registering with the `AzureIoT.Pki` PKI and the INVENTORY point about DPS registration over HTTPS.
+- **Not done**: renewal, revocation, disable and their checks (scenarios S6–S9), MQTT, comparison with Forge's `DEVICE-CONTRACT.md`.
+- **Lookup by external id** reads the whole device list: fine for a lab, not for a large fleet.
+- `AzureIoT.Device` has no retry policy of its own for throttling beyond the one of `RestClient`.
+
 ## REST library — phase 3, first part (`AzureIoT.Rest`, 2026-12-12)
 
 - **Live, read-only, verified 2026-12-12** (after `az config set auto-upgrade.enable=no`): resource group, provider state, resource list (27), hubs (2), DPS (id scope present), ADR namespace (identity, linked DPS/hubs, `outboundIdentity`), ADR devices (14), authentication profile of a device (type `CertificateAuthoritySignedX509Certificate`). Hub `2023-06-30`, DPS `2025-02-01-preview` and ADR `2026-11-01` / `2026-11-02-preview` were accepted.

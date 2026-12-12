@@ -36,6 +36,21 @@ public sealed class Adr(ArmClient arm, string subscriptionId, string resourceGro
     public Task<JsonNode?> GetDeviceAsync(string device, CancellationToken ct = default) =>
         arm.GetOrNullAsync(DevicePath(device), ApiVersions.Adr, ct);
 
+    /// <summary>
+    /// The registry device of a provisioned device, or null. ADR names the devices it creates at DPS registration
+    /// <c>{registrationId}-{suffix}</c>: the registration id is in <c>properties.externalDeviceId</c> (observed 2026-12-12).
+    /// </summary>
+    public async Task<JsonNode?> FindByExternalIdAsync(string externalDeviceId, CancellationToken ct = default)
+    {
+        await foreach (var device in ListDevicesAsync(ct).ConfigureAwait(false))
+        {
+            if (device["properties"]?["externalDeviceId"]?.GetValue<string>() == externalDeviceId)
+                return device;
+        }
+
+        return null;
+    }
+
     /// <summary>Creates a registry device (for example an autonomous one, without credentials).</summary>
     /// <param name="device">Device name.</param>
     /// <param name="location">Region, the namespace's.</param>

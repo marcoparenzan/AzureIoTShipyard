@@ -20,8 +20,8 @@ public static class ApiVersions
     /// <summary>DPS CA certificates (ARM).</summary>
     public const string DpsCertificates = "2022-12-12";
 
-    /// <summary>DPS service API (enrollment groups, data plane).</summary>
-    public const string DpsService = "2021-10-01";
+    /// <summary>DPS service API (enrollment groups, data plane). Preview: the ADR issuer fields need it (read live 2026-12-12).</summary>
+    public const string DpsService = "2026-11-02-preview";
 
     /// <summary>IoT Hub service data plane (identities, twins).</summary>
     public const string HubService = "2021-04-12";

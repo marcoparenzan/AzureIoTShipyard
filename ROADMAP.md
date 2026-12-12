@@ -35,7 +35,7 @@ Shipyard becomes the reference project: a C# library that calls Azure only throu
 - Phase 0 done: [REST inventory](docs/api/INVENTORY.md), every Azure operation of WPC2026 with its REST call, api-version and current coverage in Shipyard and Forge.
 - Phase 1 done (offline, plus a read-only live check): [`AzureIoT.RestCore`](docs/api/RESTCORE.md) in `src/AzureIoT/`. It covers Entra tokens without MSAL (device code, client secret, certificate, managed identity, optional Azure CLI), SAS, an HTTP pipeline with retries, dry run and redaction, ARM ids, long-running operations and paging. 58 tests. What is not verified live is in [OPENPOINTS.md](OPENPOINTS.md).
 - Phase 2 done: [`AzureIoT.Pki`](docs/api/PKI.md), the WPC certificate and signed-payload functions in pure .NET. 27 tests, plus a read-only compatibility check on the real WPC certificates: the extensions are identical, and the real ADR certificates are validated with the tolerance for the ADR critical extension and the online CRL (a revoked device comes out as Revoked).
-- Phases 3 and 4, in progress: [`AzureIoT.Rest`](docs/api/REST.md) and [`AzureIoT.Device`](docs/api/DEVICE.md). On 2026-12-12 a device registered through DPS with a CSR, got its certificate from ADR and sent telemetry to the hub, using only these libraries. Open: ADR PKI, groups and jobs, hub certificates, renewal and revocation.
+- Phases 3 and 4, in progress: [`AzureIoT.Rest`](docs/api/REST.md) and [`AzureIoT.Device`](docs/api/DEVICE.md). On 2026-12-12 a device registered through DPS with a CSR, got its certificate from ADR and sent telemetry to the hub, using only these libraries. Renewal, revocation, disable and re-enable were verified live as well. Open: ADR PKI, groups and jobs, hub certificates.
 
 ## Prossimo
 

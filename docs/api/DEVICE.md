@@ -43,10 +43,26 @@ await enrollments.EnsureX509CaGroupAsync("eg-robots", "ca-robots",
 - ADR creates the registry device as `{registrationId}-{suffix}`; the registration id is in `properties.externalDeviceId`. Use `Adr.FindByExternalIdAsync`.
 - Deleting what one registration leaves behind takes: hub identity, ADR registry device, DPS registration record (`DELETE https://{dps}/registrations/{id}`), and, for a test, the enrollment group and the CA.
 
+## Lifecycle: renewal, revocation, disable (observed live 2026-12-12, one run)
+
+| Step | How | Observed on the hub (HTTPS telemetry) |
+|---|---|---|
+| Renewal | the device registers again with a new key and CSR | new certificate accepted; **the old one is still accepted** |
+| Revocation | `Adr.RevokeCertificatesAsync(device, profile)` (`POST …/authenticationProfiles/{p}/revokeCertificates`, no body; 32 s) | all earlier certificates refused at once |
+| Registration after revocation | same bootstrap credential | new certificate accepted; revoked ones stay refused |
+| Disable | `Adr.SetEnabledAsync(device, false)` | a valid certificate is refused at once |
+| Registration while disabled | — | fails: `RegistrationFailedException`, code `409000` (the message only says ADR communication error) |
+| Re-enable | `Adr.SetEnabledAsync(device, true)` | the previous certificate was **still refused after 95 s**; no fixed time (WPC saw 90 s to more than 18 min) |
+| Re-register after re-enable | same as renewal | accepted at once; revoked certificates stay refused |
+
+So, for a compromised device: disable first (stops it at once and blocks new certificates), then revoke (renewal does not invalidate old certificates, only revocation does). To bring a device back, register it again rather than waiting.
+
+The device name in ADR is found with `Adr.FindByExternalIdAsync`, the profile with `ListAuthenticationProfilesAsync`.
+
 ## Windows note
 
 TLS cannot use a key that exists only in memory: `DeviceHttp` reloads certificate and key through PKCS#12. Passing intermediate certificates to it may copy them into the current user's intermediate store.
 
 ## Verification
 
-5 offline tests; live: registration with CSR, operational certificate and accepted telemetry (2026-12-12). **Not done:** renewal, revocation, disable, symmetric key, MQTT, Update Service, and the check against Forge's `DEVICE-CONTRACT.md`.
+5 offline tests; live (2026-12-12): registration with CSR, operational certificate, telemetry, renewal, revocation, disable and re-enable (scenarios S4 and S6–S9). **Not done:** symmetric key, MQTT, Update Service, and the check against Forge's `DEVICE-CONTRACT.md`.

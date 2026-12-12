@@ -5,7 +5,8 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 ## REST library — phase 4, first part (`AzureIoT.Device`, 2026-12-12)
 
 - **Verified live**: CA upload and verification, enrollment group with the ADR issuer, HTTPS registration with CSR, operational certificate, telemetry accepted by the hub; all removed afterwards. This closes the point about a device registering with the `AzureIoT.Pki` PKI and the INVENTORY point about DPS registration over HTTPS.
-- **Not done**: renewal, revocation, disable and their checks (scenarios S6–S9), MQTT, comparison with Forge's `DEVICE-CONTRACT.md`.
+- **Lifecycle verified live (2026-12-12)**: renewal, revocation, registration after revocation, disable, registration while disabled (409000), re-enable. Results in [docs/api/DEVICE.md](docs/api/DEVICE.md). After a re-enable the hub did not accept the previous certificate within 95 s; only a new registration restored access. One run, HTTPS only.
+- **Not done**: MQTT, comparison with Forge's `DEVICE-CONTRACT.md`.
 - **Lookup by external id** reads the whole device list: fine for a lab, not for a large fleet.
 - `AzureIoT.Device` has no retry policy of its own for throttling beyond the one of `RestClient`.
 

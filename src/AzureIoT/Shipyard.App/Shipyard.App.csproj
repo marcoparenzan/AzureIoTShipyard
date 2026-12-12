@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>ShipyardApp</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <!-- WebView2 also ships a WPF assembly that asks for another WindowsBase; it is not used here. -->
+    <MSBuildWarningsAsMessages>$(MSBuildWarningsAsMessages);MSB3277</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="11.0.0" />
+    <PackageReference Include="DotNetAzureHarness.UI" Version="0.1.0-net11-preview.2" />
+    <PackageReference Include="DotNetAzureHarness.Modules.Network" Version="0.1.0-net11-preview.1" />
+    <ProjectReference Include="../Shipyard.Module/Shipyard.Module.csproj" />
+    <Content Update="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

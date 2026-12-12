@@ -1,5 +1,15 @@
 # Azure IoT Shipyard
 
+## New application (Azure Harness modules)
+
+```powershell
+dotnet run --project src/AzureIoT/Shipyard.App
+```
+
+The IoT scenarios plus networks and virtual machines, in the shell of
+[DotNetAzureHarness](https://github.com/marcoparenzan/DotNetAzureHarness): C# and REST only, no PowerShell. It is replacing the
+application below; see [USAGE.md](USAGE.md).
+
 ## Desktop Blazor Hybrid / Windows Forms (.NET 11)
 
 ```powershell

@@ -1,5 +1,24 @@
 # Uso di Azure IoT Shipyard
 
+## New application (`src/AzureIoT/Shipyard.App`)
+
+Requirements: Windows with the WebView2 runtime, .NET 11 SDK. The packages `DotNetAzureHarness.Operations`, `.UI` and
+`.Modules.Network` must be in the local feed: `dotnet pack` them in DotNetAzureHarness first. No PowerShell; the Azure CLI only if
+you choose it for sign-in (for an MFA profile, set `AZURE_CONFIG_DIR` before starting).
+
+```powershell
+dotnet run --project src/AzureIoT/Shipyard.App
+```
+
+1. Sign in (device code or Azure CLI session) and choose the subscription.
+2. **IoT project**: a folder under `{configuration root}/scenarios`, with the Azure names in `settings.json`.
+   *Save project settings* creates it or changes the fields you fill in; *Show project settings* lists them.
+3. Run the scenarios `S0`-`S100` ([docs/SCENARIOS.md](docs/SCENARIOS.md)). Those that cost money or delete something ask first.
+   A project of another subscription than the chosen one is refused.
+
+The configuration root is `AZURE_IOT_SHIPYARD_CONFIG_PATH`, else `S:\`, else `%LOCALAPPDATA%\AzureIoTShipyard`. The typed values
+are in `app-settings.json` there; passwords are never saved.
+
 ## REST library (`src/AzureIoT/`)
 
 Requirements: .NET 11 SDK. No other dependency (the Azure CLI is optional, used only by `AzureCliTokenProvider`).

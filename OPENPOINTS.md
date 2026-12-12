@@ -57,3 +57,9 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 - `DotNetAzureHarness.Rest` non compone i nomi: la convenzione `<progetto><ruolo><ambiente><region>` resta in `ResourceNaming` solo per le risorse IoT.
 - L'esplora risorse del desktop continua a mostrare VNet, subnet e VM esistenti.
 - Dopo lo spostamento in DotNetAzureHarness (`0.1.0-net11-preview.2`) dei notebook in `samples` è stata rieseguita solo la prima cella; l'esecuzione completa contro Azure è precedente.
+
+## 2026-12-12: new application (`Shipyard.App`)
+
+- Tried on Azure from the application (Azure CLI session, existing resources): project settings, S1, S2, S3, S4, S5, S99. The confirmation of S0 was shown and declined.
+- Not tried from the application: device code sign-in (the code is shown; no one completed it), S0, S6-S15, S98, S100, Save project settings (unit tests only).
+- The old desktop application, the console and the PowerShell procedures are still there and unchanged. Kubernetes, Arc, IoT Operations and IoT Hub device steps exist only there.

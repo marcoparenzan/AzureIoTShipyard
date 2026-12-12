@@ -33,6 +33,9 @@ Una procedura rappresenta un tipo di risorsa e può dichiarare `order` (posizion
 
 ## REST library (`src/AzureIoT/`, from December 2026)
 
+- `Shipyard.Module` (+ `.Tests`): the scenarios as a Harness module (`IHarnessModule`), with no logic of its own: each operation calls `ScenarioRunner` with the pipeline and sign-in of the application.
+- `Shipyard.App`: Windows host (WinForms + BlazorWebView) of the Harness shell with `IotModule` and `NetworkModule`. It replaces the desktop application step by step.
+
 - The Azure base is the packages `DotNetAzureHarness.RestCore`, `.Rest` (resource groups, role assignments) and `.Pki` (local feed), from [DotNetAzureHarness](https://github.com/marcoparenzan/DotNetAzureHarness); it lived here until 2026-12-12.
 - `AzureIoT.Pki` (+ `.Tests`): what IoT adds to `DotNetAzureHarness.Pki`: ADR issued chains, the DPS bootstrap CA, the device file layout. Details: [docs/api/PKI.md](docs/api/PKI.md).
 - `AzureIoT.Rest` (+ `.Tests`): ARM and data-plane operations on `DotNetAzureHarness.RestCore` and `.Rest`: IoT Hub, DPS (CA certificates, enrollment groups), ADR namespace and devices, hub identities. Details: [docs/api/REST.md](docs/api/REST.md).

@@ -254,3 +254,9 @@ Da collaudare sulla VM, in ordine:
 - IP pubblico per una VM esistente (operazione della procedura VM) e Azure Bastion Developer (SKU della procedura Network, senza IP pubblico e senza subnet). Non verificato su Azure: la disponibilita' di Bastion Developer nella region e il parametro `--sku Developer` della CLI vanno provati sulla VM Shipyard.
 
 - Procedura Kubernetes: elenco delle distribuzioni WSL (installate e installabili, predefinita Ubuntu-26.04) e step 01 che installa WSL se manca. Non verificato su una macchina reale (WSL non si prova sul PC di sviluppo). Il resource group di AIO è dedicato: codice `aioCode` (predefinito `aio`) nel nome, `thing26aiodevuks`, uguale in Kubernetes e AIO; il cluster Arc e l'istanza AIO restano nello stesso resource group. AKS Edge Essentials come secondo runtime non è in programma.
+
+## 2026-12-12: new application on the Harness shell
+
+- `Shipyard.Module` and `Shipyard.App`: scenarios S0-S100 and the network module, no PowerShell.
+- Next: k3s (commands through `wsl.exe`, cluster calls with the `KubernetesClient` library), Azure Arc and IoT Operations (`az` only for connect, init and create); the resource views of the old application that are still useful.
+- Then: remove the old desktop, console and PowerShell procedures.

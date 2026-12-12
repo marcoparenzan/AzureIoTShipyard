@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The Azure IoT Shipyard scenarios as a Harness module, ready for the Harness user interface.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Shipyard.Scenarios/Shipyard.Scenarios.csproj" />
+    <PackageReference Include="DotNetAzureHarness.Operations" Version="0.1.0-net11-preview.1" />
+  </ItemGroup>
+</Project>

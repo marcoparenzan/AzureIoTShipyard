@@ -20,7 +20,7 @@ Run the REST scenarios (details in [docs/SCENARIOS.md](docs/SCENARIOS.md)):
 dotnet run --project src/AzureIoTShipyard.Console -- scenario list
 ```
 
-The libraries need the package `DotNetAzureHarness.RestCore` in the local NuGet feed: build it first with `dotnet pack` in DotNetAzureHarness.
+The libraries need the package `DotNetAzureHarness.RestCore` in the local NuGet feed: build it first with `dotnet pack` in DotNetAzureHarness. The Fabric scenarios also need `Fabric.Pipelines`: `dotnet pack` in [FabricShipyard](https://github.com/marcoparenzan/FabricShipyard).
 
 Use and reference: [docs/api/PKI.md](docs/api/PKI.md).
 

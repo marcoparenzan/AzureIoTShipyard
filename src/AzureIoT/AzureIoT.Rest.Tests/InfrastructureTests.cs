@@ -35,4 +35,23 @@ public class InfrastructureTests
         Assert.Equal(HttpMethod.Patch, handler.Requests[1].Method);
         Assert.Contains("\"messaging\"", handler.Requests[1].Body);
     }
+
+    [Fact]
+    public async Task Route_is_added_beside_the_existing_ones_and_removed_again()
+    {
+        var (arm, handler) = Make.Arm();
+        const string hub = """{"location":"uksouth","properties":{"routing":{"routes":[{"name":"keep"}],"endpoints":{}}}}""";
+        handler.Enqueue(HttpStatusCode.OK, hub).Enqueue(HttpStatusCode.OK, "{}")
+            .Enqueue(HttpStatusCode.OK, hub);
+        var hubs = new IotHubs(arm, Make.Sub, Make.Rg);
+
+        await hubs.SetEventHubRouteAsync("h", "fab", "Endpoint=sb://x/;EntityPath=e");
+        Assert.False(await hubs.RemoveEventHubRouteAsync("h", "fab"));
+
+        var put = handler.Requests[1];
+        Assert.Equal(HttpMethod.Put, put.Method);
+        Assert.Contains("\"keep\"", put.Body);
+        Assert.Contains("keyBased", put.Body);
+        Assert.Equal(3, handler.Requests.Count);
+    }
 }

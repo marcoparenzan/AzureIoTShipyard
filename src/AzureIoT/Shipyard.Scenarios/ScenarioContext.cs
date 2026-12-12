@@ -6,6 +6,8 @@ using AzureIoT.Rest;
 using DotNetAzureHarness.RestCore.Arm;
 using DotNetAzureHarness.RestCore.Auth;
 using DotNetAzureHarness.RestCore.Http;
+using Fabric.Pipelines;
+using Fabric.Rest;
 
 namespace Shipyard.Scenarios;
 
@@ -73,6 +75,21 @@ public sealed class ScenarioContext
         return new DpsEnrollments(rest, tokens, resource["properties"]!["serviceOperationsHostName"]!.GetValue<string>());
     }
 
+    /// <summary>The Eventstream to Eventhouse pipeline in the configured Fabric workspace.</summary>
+    public async Task<(Workspace Workspace, EventstreamToEventhouse Pipeline)> FabricAsync(CancellationToken ct)
+    {
+        var name = Settings.FabricWorkspace is { Length: > 0 } w ? w : throw new InvalidOperationException("Set fabricWorkspace to use Fabric.");
+        var fabric = new FabricClient(rest, tokens);
+        var id = await Workspace.FindIdAsync(fabric, name, ct).ConfigureAwait(false)
+                 ?? throw new InvalidOperationException($"Fabric workspace '{name}' not found.");
+        var workspace = new Workspace(fabric, id);
+        return (workspace, new EventstreamToEventhouse(workspace, rest, tokens));
+    }
+
+    /// <summary>Sends one message with the current credential.</summary>
+    public Task<bool> SendTelemetryAsync(JsonNode message, CancellationToken ct) =>
+        SendAsync(Require(State.Current, "S4"), message, ct);
+
     /// <summary>Object id and kind of the identity that runs the scenarios.</summary>
     public async Task<(string ObjectId, string Type)> CallerAsync(CancellationToken ct) =>
         Infrastructure.ReadCaller(await tokens.GetTokenAsync(Audiences.Arm, ct).ConfigureAwait(false));
@@ -108,7 +125,10 @@ public sealed class ScenarioContext
     }
 
     /// <summary>Sends one message with a saved credential: true when the hub accepts it.</summary>
-    public async Task<bool> HubAcceptsAsync(string credentialFolder, CancellationToken ct)
+    public Task<bool> HubAcceptsAsync(string credentialFolder, CancellationToken ct) =>
+        SendAsync(credentialFolder, new JsonObject { ["source"] = "shipyard-scenario" }, ct);
+
+    private async Task<bool> SendAsync(string credentialFolder, JsonNode message, CancellationToken ct)
     {
         var directory = Path.Combine(Folder, credentialFolder);
         var chain = Pem.ReadCertificates(File.ReadAllText(Path.Combine(directory, PkiFiles.IssuedChain)));
@@ -117,7 +137,7 @@ public sealed class ScenarioContext
         using var http = DeviceHttp.Create(certificate);
         using var deviceRest = new RestClient(http, rest.Options);
         return await new HubTelemetry(deviceRest, Settings.HubHost, Settings.DeviceId)
-            .SendAsync(new JsonObject { ["source"] = "shipyard-scenario" }, ct).ConfigureAwait(false);
+            .SendAsync(message, ct).ConfigureAwait(false);
     }
 
     /// <summary>Checks, retrying, that the hub accepts or refuses a credential; a wrong outcome counts as a failure.</summary>

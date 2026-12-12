@@ -48,6 +48,69 @@ public sealed class IotHubs(ArmClient arm, string subscriptionId, string resourc
     public Task<bool> DeleteAsync(string name, CancellationToken ct = default) =>
         arm.DeleteAsync(Path(name), ApiVersions.IotHubs, ct);
 
+    /// <summary>
+    /// Sends the device-to-cloud messages to an external Event Hub: sets a custom endpoint (key based) and a route with
+    /// the same name. Replaces the ones with that name, keeps every other. The fallback route is not touched.
+    /// </summary>
+    /// <param name="name">Hub name.</param>
+    /// <param name="endpoint">Name of the endpoint and of the route.</param>
+    /// <param name="connectionString">Event Hub connection string, with <c>EntityPath</c>.</param>
+    /// <param name="condition">Routing condition.</param>
+    /// <param name="ct">Cancellation.</param>
+    public async Task SetEventHubRouteAsync(string name, string endpoint, string connectionString, string condition = "true", CancellationToken ct = default) =>
+        await UpdateRoutingAsync(name, routing =>
+        {
+            var endpoints = Section(Section(routing, "endpoints"), "eventHubs", array: true).AsArray();
+            Remove(endpoints, endpoint);
+            endpoints.Add(new JsonObject
+            {
+                ["name"] = endpoint,
+                ["connectionString"] = connectionString,
+                ["authenticationType"] = "keyBased",
+                ["subscriptionId"] = subscriptionId,
+                ["resourceGroup"] = resourceGroup,
+            });
+            var routes = Section(routing, "routes", array: true).AsArray();
+            Remove(routes, endpoint);
+            routes.Add(new JsonObject
+            {
+                ["name"] = endpoint,
+                ["source"] = "DeviceMessages",
+                ["condition"] = condition,
+                ["endpointNames"] = new JsonArray(endpoint),
+                ["isEnabled"] = true,
+            });
+            return true;
+        }, ct).ConfigureAwait(false);
+
+    /// <summary>Removes the route and the Event Hub endpoint with this name; false when neither existed.</summary>
+    public Task<bool> RemoveEventHubRouteAsync(string name, string endpoint, CancellationToken ct = default) =>
+        UpdateRoutingAsync(name, routing =>
+        {
+            var routes = Remove(Section(routing, "routes", array: true).AsArray(), endpoint);
+            var endpoints = Remove(Section(Section(routing, "endpoints"), "eventHubs", array: true).AsArray(), endpoint);
+            return routes || endpoints;
+        }, ct);
+
+    private async Task<bool> UpdateRoutingAsync(string name, Func<JsonObject, bool> change, CancellationToken ct)
+    {
+        var hub = (await GetAsync(name, ct).ConfigureAwait(false))?.AsObject()
+                  ?? throw new InvalidOperationException($"IoT Hub '{name}' not found.");
+        if (!change(Section(Section(hub, "properties"), "routing").AsObject()))
+            return false;
+        await arm.PutAsync(Path(name), ApiVersions.IotHubs, hub, ct).ConfigureAwait(false);
+        return true;
+    }
+
+    private static JsonNode Section(JsonNode parent, string name, bool array = false) =>
+        parent[name] ??= array ? new JsonArray() : new JsonObject();
+
+    private static bool Remove(JsonArray items, string name)
+    {
+        var found = items.FirstOrDefault(i => string.Equals(i?["name"]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase));
+        return found is not null && items.Remove(found);
+    }
+
     /// <summary>The hub host name (<c>{name}.azure-devices.net</c>) from the resource, or null.</summary>
     public static string? HostName(JsonNode? hub) => hub?["properties"]?["hostName"]?.GetValue<string>();
 }

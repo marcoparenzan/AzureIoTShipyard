@@ -36,6 +36,9 @@ public sealed partial record ScenarioSettings
     /// <summary>Device fleet: one bootstrap CA and one enrollment group per fleet.</summary>
     public string Group { get; init; } = "robots";
 
+    /// <summary>Fabric workspace (display name) used by S15; empty when Fabric is not used.</summary>
+    public string? FabricWorkspace { get; init; }
+
     /// <summary>Optional <c>AZURE_CONFIG_DIR</c> for the Azure CLI sign-in (for example one with MFA).</summary>
     public string? AzureConfigDir { get; init; }
 

@@ -25,6 +25,8 @@ public static class ScenarioCatalog
         new("S7", "Revocation and verification", ["revoke the device certificates in ADR", "current and previous refused"], RevokeAsync),
         new("S8", "New registration after revocation", ["register again", "new accepted, revoked still refused"], ReRegisterAsync),
         new("S9", "Disable and re-enable", ["disable in ADR: a valid certificate is refused", "registration fails while disabled", "re-enable and register again"], DisableAsync),
+        new("S15", "Telemetry into Fabric", ["Eventhouse, table and Eventstream in the Fabric workspace", "hub route to the Eventstream, no manual step", "a device message is found in the table"], FabricScenarios.RunAsync),
+        new("S98", "Remove the Fabric pipeline", ["delete the hub route", "delete Eventstream and Eventhouse with its data"], FabricScenarios.RemoveAsync),
         new("S99", "Teardown", ["delete hub identity, ADR device, DPS registration, group and CA", "key files stay in the project folder"], TeardownAsync),
         new("S100", "Delete the infrastructure", ["delete hub, DPS and ADR namespace created by S0 (recognised by tag)", "the resource group stays"], Infrastructure.DeleteAsync),
     ];

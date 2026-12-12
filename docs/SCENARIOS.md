@@ -37,6 +37,8 @@ dotnet run --project AzureIoTShipyard.Console -- scenario run S1 S2 S3 S4 S6 S7 
 | S7 | Revokes the device certificates in ADR | S4 | current and previous refused |
 | S8 | Registers after revocation | S7 | new accepted, revoked refused |
 | S9 | Disables, then enables again and registers | S4 | refused while disabled, accepted afterwards |
+| S15 | Eventhouse, table and Eventstream in the Fabric workspace `fabricWorkspace`; hub custom endpoint and route to the Eventstream; one device message | S4 | the message is in the table |
+| S98 | Deletes the hub route, the Eventstream and the Eventhouse with its data | — | — |
 | S99 | Deletes hub identity, ADR device, DPS registration, group, CA | — | — |
 | S100 | Deletes hub, DPS and ADR namespace that S0 created (tag `shipyardOwner`); the resource group stays | — | — |
 
@@ -52,4 +54,6 @@ S0 (from nothing, new names) followed by S1–S4 and S6–S9 passed against Azur
 
 Not verified: S0 repeated over a half-created or failed link; S0 run by a service principal.
 
-Not implemented: S5, S10–S15, `--dry-run`, `--json`, the interactive menu, the desktop UI.
+S15 and S98 passed on 2026-12-12 on the same infrastructure and a workspace with an active capacity. S15 needs no manual step in Fabric: the route authenticates with the connection string of the Eventstream custom endpoint, which the scenario passes from Fabric to the hub resource without storing it. The hub keeps that key: run S98 to remove it.
+
+Not implemented: S5, S10–S14, `--dry-run`, `--json`, the interactive menu, the desktop UI.

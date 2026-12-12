@@ -40,6 +40,7 @@ All api-versions are in [`ApiVersions`](../../src/AzureIoT/AzureIoT.Rest/ApiVers
 | What | Result |
 |---|---|
 | Paths, api-versions, bodies, LRO wait, paging, Ensure-without-overwrite | 6 offline tests, passed |
-| Against Azure | **not run yet**: `az` blocked on its auto-upgrade prompt (see OPENPOINTS), so no token was available for the live check |
+| Against Azure, read-only (2026-12-12) | resource group, provider, resources, hubs, DPS, ADR namespace, devices, authentication profile: passed |
+| Against Azure, writes (2026-12-12) | ADR registry device create, disable, get, delete: passed (needs a token with MFA, see OPENPOINTS). Hub, DPS and namespace writes: **not run** |
 
 Not yet implemented in this step: DPS CA certificates (verification code, proof of possession: need `If-Match`), enrollment groups, hub data plane (identities, certificates acceptance), ADR certificate authorities and policies, groups, jobs.

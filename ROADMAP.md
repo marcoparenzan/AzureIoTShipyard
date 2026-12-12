@@ -28,15 +28,23 @@
 - Procedura guidata `azure-network-foundation` per VNet, VPN site-to-site, VM Windows privata e Azure Bastion.
 - Naming centralizzato `<project-name>-<ruolo>-<region>`, selezione ambiente e profili IP dev/test/prod.
 
-## Reference project: REST library and scenarios (planned, 2026-12-11)
+## Reference project: REST library and scenarios (plan of 2026-12-11, state on 2026-12-12)
 
-Shipyard becomes the reference project: a C# library that calls Azure only through REST, documented per operation, with scenarios ported from WPC2026, a CLI, the Blazor UI and JupyterSharp samples. Fabric RTI moves to a separate project, FabricShipyard. Plan: [docs/PLAN.md](docs/PLAN.md).
+Shipyard is the reference project: a C# library that calls Azure only through REST, with scenarios ported from WPC2026, a console command, a desktop page and JupyterSharp samples. Plan: [docs/PLAN.md](docs/PLAN.md). What is not verified is in [OPENPOINTS.md](OPENPOINTS.md).
 
-- Phase 0 done: [REST inventory](docs/api/INVENTORY.md), every Azure operation of WPC2026 with its REST call, api-version and current coverage in Shipyard and Forge.
-- Phase 1 done (offline, plus a read-only live check): RestCore, now [`DotNetAzureHarness.RestCore`](https://github.com/marcoparenzan/DotNetAzureHarness) in its own repository. It covers Entra tokens without MSAL (device code, client secret, certificate, managed identity, optional Azure CLI), SAS, an HTTP pipeline with retries, dry run and redaction, ARM ids, long-running operations and paging. 58 tests. What is not verified live is in [OPENPOINTS.md](OPENPOINTS.md).
-- Phase 2 done: [`AzureIoT.Pki`](docs/api/PKI.md), the WPC certificate and signed-payload functions in pure .NET. 27 tests, plus a read-only compatibility check on the real WPC certificates: the extensions are identical, and the real ADR certificates are validated with the tolerance for the ADR critical extension and the online CRL (a revoked device comes out as Revoked).
-- Phases 3 and 4, in progress: [`AzureIoT.Rest`](docs/api/REST.md) and [`AzureIoT.Device`](docs/api/DEVICE.md). On 2026-12-12 a device registered through DPS with a CSR, got its certificate from ADR and sent telemetry to the hub, using only these libraries. Renewal, revocation, disable and re-enable were verified live as well. Open: ADR PKI, groups and jobs, hub certificates.
-- Phase 5, in progress: [scenarios](docs/SCENARIOS.md) S1–S4, S6–S9 and S99 from the console, all verified live on 2026-12-12. Open: the other scenarios, `--dry-run`, `--json`.
+| Phase | State |
+|---|---|
+| 0 Inventory | done: [docs/api/INVENTORY.md](docs/api/INVENTORY.md) |
+| 1 RestCore | done, in [DotNetAzureHarness](https://github.com/marcoparenzan/DotNetAzureHarness) |
+| 2 PKI | done: [docs/api/PKI.md](docs/api/PKI.md) |
+| 3 REST operations | done for what the scenarios use: [docs/api/REST.md](docs/api/REST.md) |
+| 4 Device | HTTPS registration and telemetry, MQTT connect check: [docs/api/DEVICE.md](docs/api/DEVICE.md) |
+| 5 Scenarios and console | S0–S12, S14, S15, S98–S100: [docs/SCENARIOS.md](docs/SCENARIOS.md). Open: S13 (Azure Update Service), `--dry-run`, `--json` |
+| 6 FabricShipyard | done, first pipeline: [FabricShipyard](https://github.com/marcoparenzan/FabricShipyard) |
+| 7 Desktop page | done: **Scenari** button |
+| 8 Notebooks | done: [samples/](samples/README.md) |
+| 9 Legacy PowerShell procedures (network, VM, AKS) | not started: replacing procedures the desktop uses needs a decision |
+| 10 Forge adaptation | not started, on purpose |
 
 ## Prossimo
 

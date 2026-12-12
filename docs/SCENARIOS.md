@@ -1,6 +1,6 @@
 # Scenarios
 
-Phase 5 of the [plan](PLAN.md). A scenario is a named, rerunnable sequence of library operations with its own verification. Code: `src/AzureIoT/Shipyard.Scenarios`; command: `scenario` in `src/AzureIoTShipyard.Console`.
+Phase 5 of the [plan](PLAN.md). A scenario is a named, rerunnable sequence of library operations with its own verification. Code: `src/AzureIoT/Shipyard.Scenarios`; front ends: the `scenario` console command, the desktop page and the [notebooks](../samples/README.md).
 
 ## Prerequisites
 
@@ -44,6 +44,7 @@ In the desktop app the **Scenari** button opens the same catalogue: settings of 
 | S9 | Disables, then enables again and registers | S4 | refused while disabled, accepted afterwards |
 | S10 | Two autonomous ADR devices: create, update, disable, query group; deletes them | S0 | properties, state, group members |
 | S11 | Event Grid namespace with MQTT (`eventGridName`, default `{adrNamespace}-eg`; provider `Microsoft.EventGrid` registered), client registered by thumbprint | S4 | ADR certificate accepted (CONNACK 0), another refused (CONNACK 5) |
+| S12 | A local TLS service that trusts only the ADR Root: calls it with the device certificates | S4 | current recognised, bootstrap refused; a revoked one is reported (CRL timing not controlled) |
 | S14 | Server signs a file, device installs it (local only) | — | accepted, modified file refused, broken one rolled back |
 | S15 | Eventhouse, table and Eventstream in the Fabric workspace `fabricWorkspace`; hub custom endpoint and route to the Eventstream; one device message | S4 | the message is in the table |
 | S98 | Deletes the hub route, the Eventstream and the Eventhouse with its data | — | — |
@@ -64,6 +65,8 @@ Not verified: S0 repeated over a half-created or failed link; S0 run by a servic
 
 S15 and S98 passed on 2026-12-12 on the same infrastructure and a workspace with an active capacity. S15 needs no manual step in Fabric: the route authenticates with the connection string of the Eventstream custom endpoint, which the scenario passes from Fabric to the hub resource without storing it. The hub keeps that key: run S98 to remove it.
 
+S12 passed on a second, new infrastructure the same day. In that run, minutes after S7 the hub refused the revoked certificate at once, while the local service still accepted it: the CRL that ADR publishes did not list it yet. A service of your own learns of a revocation later than the hub; how much later was not measured.
+
 S5, S10, S11 and S14 passed on 2026-12-12 on the same infrastructure. S11 registers one client by thumbprint: run it again after a renewal. Recognition through the ADR CA is refused by Event Grid (observed by WPC, not retried here).
 
-Not implemented: S12 (certificate API), S13 (Azure Update Service), `--dry-run`, `--json`, the interactive menu, the desktop UI.
+Not implemented: S13 (Azure Update Service), `--dry-run`, `--json`, the interactive menu, the desktop UI.

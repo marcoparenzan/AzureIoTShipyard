@@ -28,6 +28,7 @@ public static class ScenarioCatalog
         new("S9", "Disable and re-enable", ["disable in ADR: a valid certificate is refused", "registration fails while disabled", "re-enable and register again"], DisableAsync),
         new("S10", "Autonomous ADR devices", ["create devices without credentials", "update, disable, query group", "delete them"], DeviceScenarios.AutonomousAsync),
         new("S11", "MQTT broker with an ADR certificate", ["Event Grid namespace with MQTT", "client registered by thumbprint", "accepted; another certificate refused"], DeviceScenarios.MqttAsync),
+        new("S12", "Your own service trusts the ADR certificate", ["local TLS service that trusts only the ADR Root", "current certificate recognised, bootstrap refused", "revoked one checked against the CRL"], DeviceScenarios.OwnServiceAsync),
         new("S14", "Signed file", ["server signs, device verifies", "a modified file is refused; local only"], DeviceScenarios.SignedPayloadAsync),
         new("S15", "Telemetry into Fabric", ["Eventhouse, table and Eventstream in the Fabric workspace", "hub route to the Eventstream, no manual step", "a device message is found in the table"], FabricScenarios.RunAsync),
         new("S98", "Remove the Fabric pipeline", ["delete the hub route", "delete Eventstream and Eventhouse with its data"], FabricScenarios.RemoveAsync),

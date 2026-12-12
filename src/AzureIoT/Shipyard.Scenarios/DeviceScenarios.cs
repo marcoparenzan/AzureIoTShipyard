@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Nodes;
 using AzureIoT.Device;
 using AzureIoT.Pki;
@@ -127,6 +128,37 @@ internal static class DeviceScenarios
         using var strangerCertificate = stranger.WithPrivateKey();
         var refused = await MqttProbe.ConnectAsync(host, s.DeviceId, s.DeviceId, strangerCertificate, ct: ct);
         c.Verify($"broker refuses another certificate with the same name (CONNACK {refused})", refused != 0);
+    }
+
+    public static async Task OwnServiceAsync(ScenarioContext c, CancellationToken ct)
+    {
+        var directory = Path.Combine(c.Folder, ScenarioContext.Require(c.State.Current, "S4"));
+        var chain = Pem.ReadCertificates(File.ReadAllText(Path.Combine(directory, PkiFiles.IssuedChain)));
+        if (chain.Count < 3)
+            throw new InvalidOperationException("The issued chain has no ADR Root: register the device again.");
+        X509Certificate2[] anchors = [chain[^1]];
+        var intermediates = chain.Skip(1).Take(chain.Count - 2).ToArray();
+        var options = ChainValidationOptions.AdrDevice with { CheckRevocationOnline = true };
+
+        async Task<(string? Name, string Reason)> Call(string folder, string certificateFile, string keyFile)
+        {
+            var leaf = Pem.ReadCertificates(File.ReadAllText(Path.Combine(folder, certificateFile)))[0];
+            using var credential = new ClientCredential(EcKeys.ImportPem(File.ReadAllText(Path.Combine(folder, keyFile))), leaf);
+            using var certificate = credential.WithPrivateKey();
+            return await CertificateGate.TryAsync(certificate, anchors, intermediates, options, ct);
+        }
+
+        var current = await Call(directory, PkiFiles.IssuedChain, PkiFiles.DeviceKey);
+        c.Verify($"own service recognises the ADR certificate as {current.Name ?? "(refused: " + current.Reason + ")"}", current.Name == c.Settings.DeviceId);
+        var bootstrap = await Call(directory, PkiFiles.BootstrapCert, PkiFiles.BootstrapKey);
+        c.Verify($"own service refuses the bootstrap certificate of the same device ({bootstrap.Reason})", bootstrap.Name is null);
+
+        if (c.State.Revoked is { } revoked)
+        {
+            // Revocation reaches a service through the CRL that ADR publishes; its timing is not under our control.
+            var old = await Call(Path.Combine(c.Folder, revoked), PkiFiles.IssuedChain, PkiFiles.DeviceKey);
+            c.Log($"     revoked certificate: {(old.Name is null ? "refused (" + old.Reason + ")" : "still accepted: the CRL does not list it yet")}");
+        }
     }
 
     public static Task SignedPayloadAsync(ScenarioContext c, CancellationToken ct)

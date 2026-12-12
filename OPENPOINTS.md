@@ -5,7 +5,8 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 ## Scenarios — phase 5, first part (2026-12-12)
 
 - **Verified live in one CLI run**: S1–S4, S6–S9, S99.
-- S1 only checks the infrastructure; it does not create it. S5 and S10–S15 are not implemented; no `--dry-run`, `--json`, menu or UI entry.
+- **Revocation seen by your own services (S12)**: right after a revocation the CRL does not yet list the certificate. The delay was not measured.
+- S13 (Azure Update Service) and `--dry-run` / `--json` are not implemented. S0 was not tried over a half-created or failed ADR link, nor by a service principal.
 - No offline test of the scenario flows (only catalogue and settings).
 - The console project now references the libraries, so `AzureIoTShipyard.Desktop.Core` gets them transitively.
 

@@ -1,6 +1,6 @@
 # AzureIoTHarness — plan: Shipyard as the reference, REST libraries, Fabric RTI
 
-Status (2026-12-12): **Phases 0–2 done; phases 3, 4 and 5 in progress** (resource groups, hub, DPS, ADR devices, enrollment groups; a device registration with ADR certificate and telemetry verified live). Verification details in [`OPENPOINTS.md`](../OPENPOINTS.md); inventory in [`api/INVENTORY.md`](api/INVENTORY.md). Decisions still open are listed in [§9](#9-open-decisions).
+Status (2026-12-12): **Phases 0–8 done** except scenario S13; phases 9 and 10 not started. The table in [`ROADMAP.md`](../ROADMAP.md) has the detail, [`OPENPOINTS.md`](../OPENPOINTS.md) what is not verified; inventory in [`api/INVENTORY.md`](api/INVENTORY.md). Decisions still open are listed in [§9](#9-open-decisions).
 
 ## 1. Goal
 

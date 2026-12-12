@@ -7,3 +7,6 @@ artifacts/
 # Il foglio recuperato puo restare temporaneamente aperto mentre viene archiviato
 # nella configuration root. Non deve entrare in un repository.
 procedures/deployment/
+
+# agent session data
+.ralfai/

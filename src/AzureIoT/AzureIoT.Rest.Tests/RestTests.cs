@@ -1,41 +1,11 @@
 using System.Net;
+using DotNetAzureHarness.Rest;
 using System.Text.Json.Nodes;
 
 namespace AzureIoT.Rest.Tests;
 
 public class RestTests
 {
-    [Fact]
-    public async Task Resource_group_ensure_creates_only_when_missing()
-    {
-        var (arm, h) = Make.Arm();
-        h.Enqueue(HttpStatusCode.NotFound, "{}").Enqueue(HttpStatusCode.Created, """{"name":"rg","properties":{"provisioningState":"Succeeded"}}""");
-        var rg = new ResourceGroups(arm, Make.Sub);
-        var created = await rg.EnsureAsync("rg", "uksouth", new Dictionary<string, string> { ["env"] = "dev" });
-        Assert.Equal("rg", created["name"]!.GetValue<string>());
-        Assert.Equal(HttpMethod.Put, h.Requests[1].Method);
-        Assert.Contains("/resourceGroups/rg?api-version=2021-04-01", h.Requests[1].Uri.ToString());
-        var body = JsonNode.Parse(h.Requests[1].Body!)!;
-        Assert.Equal("uksouth", body["location"]!.GetValue<string>());
-        Assert.Equal("dev", body["tags"]!["env"]!.GetValue<string>());
-
-        h.Enqueue(HttpStatusCode.OK, """{"name":"rg"}""");
-        await rg.EnsureAsync("rg", "uksouth");
-        Assert.Equal(3, h.Requests.Count); // no PUT the second time
-    }
-
-    [Fact]
-    public async Task Provider_state_and_register()
-    {
-        var (arm, h) = Make.Arm();
-        h.Enqueue(HttpStatusCode.OK, """{"registrationState":"NotRegistered"}""").Enqueue(HttpStatusCode.OK, "{}");
-        var rg = new ResourceGroups(arm, Make.Sub);
-        Assert.Equal("NotRegistered", await rg.ProviderStateAsync("Microsoft.DeviceRegistry"));
-        await rg.RegisterProviderAsync("Microsoft.DeviceRegistry");
-        Assert.Equal(HttpMethod.Post, h.Requests[1].Method);
-        Assert.Contains("/providers/Microsoft.DeviceRegistry/register?api-version=2021-04-01", h.Requests[1].Uri.ToString());
-    }
-
     [Fact]
     public async Task Hub_ensure_puts_sku_and_waits_for_the_operation()
     {

@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using DotNetAzureHarness.RestCore.Arm;
+using DotNetAzureHarness.Rest;
 
 namespace AzureIoT.Rest;
 
@@ -25,7 +26,7 @@ public sealed class EventGrid(ArmClient arm, string subscriptionId, string resou
             ["properties"] = new JsonObject { ["topicSpacesConfiguration"] = new JsonObject { ["state"] = "Enabled" } },
         };
         if (tags is { Count: > 0 })
-            body["tags"] = ResourceGroups.Tags(tags);
+            body["tags"] = ArmTags.ToJson(tags);
         return (await arm.PutAsync(Namespace(name).ToString(), ApiVersions.EventGrid, body, ct).ConfigureAwait(false))!;
     }
 

@@ -1,7 +1,0 @@
-<Solution>
-  <Project Path="src/AzureIoTShipyard.Console/AzureIoTShipyard.Console.csproj" />
-  <Project Path="src/AzureIoTShipyard.Desktop.Core/AzureIoTShipyard.Desktop.Core.csproj" />
-  <Project Path="src/AzureIoTShipyard.Desktop/AzureIoTShipyard.Desktop.csproj" />
-  <Project Path="src/AzureIoTShipyard.Desktop.Tests/AzureIoTShipyard.Desktop.Tests.csproj" />
-  <Project Path="src/AzureIoTShipyard.Desktop.UiTests/AzureIoTShipyard.Desktop.UiTests.csproj" />
-</Solution>

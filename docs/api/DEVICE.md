@@ -66,3 +66,7 @@ TLS cannot use a key that exists only in memory: `DeviceHttp` reloads certificat
 ## Verification
 
 5 offline tests; live (2026-12-12): registration with CSR, operational certificate, telemetry, renewal, revocation, disable and re-enable (scenarios S4 and S6–S9). **Not done:** symmetric key, MQTT, Update Service, and the check against Forge's `DEVICE-CONTRACT.md`.
+
+## MqttProbe
+
+`MqttProbe.ConnectAsync(host, clientId, username, certificate)` sends one MQTT 3.1.1 CONNECT over TLS and returns the CONNACK code (0 accepted, 5 not authorized). It is a check, not an MQTT client. Used live against the Event Grid broker (scenario S11).

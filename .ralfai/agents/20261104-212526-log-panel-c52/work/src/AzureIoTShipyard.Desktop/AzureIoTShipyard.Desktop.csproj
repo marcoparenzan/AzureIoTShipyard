@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk.Razor">
-<PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><EnableWindowsTargeting>true</EnableWindowsTargeting><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup>
-<ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App"/><PackageReference Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="10.0.0"/><ProjectReference Include="../AzureIoTShipyard.Desktop.Core/AzureIoTShipyard.Desktop.Core.csproj"/><Content Update="wwwroot\**" CopyToOutputDirectory="PreserveNewest"/><Content Include="../../procedures/**/*" Link="procedures/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
-</Project>

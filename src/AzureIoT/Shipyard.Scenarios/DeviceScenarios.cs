@@ -3,8 +3,9 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Nodes;
 using AzureIoT.Device;
 using AzureIoT.Pki;
-using AzureIoT.Pki.Payload;
+using DotNetAzureHarness.Pki.Payload;
 using AzureIoT.Rest;
+using DotNetAzureHarness.Pki;
 
 namespace Shipyard.Scenarios;
 

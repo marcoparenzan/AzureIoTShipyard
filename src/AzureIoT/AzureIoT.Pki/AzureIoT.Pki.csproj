@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>AzureIoT.Pki</RootNamespace>
-    <Description>Local PKI for Azure IoT labs, in pure .NET: ECC P-384 CAs (own CA, DPS bootstrap CA per fleet), device keys and CSRs for ADR, bootstrap and self-signed client certificates, DPS proof-of-possession certificates, ADR issued chains, chain validation, signed payloads. No package dependencies.</Description>
+    <Description>What Azure IoT adds to DotNetAzureHarness.Pki: the certificate chain ADR issues through DPS, the bootstrap CA of a fleet, the device file layout.</Description>
     <PackageTags>azure;iot;x509;pki;dps;adr</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="DotNetAzureHarness.Pki" Version="0.1.0-net11-preview.1" />
     <InternalsVisibleTo Include="AzureIoT.Pki.Tests" />
   </ItemGroup>
 </Project>

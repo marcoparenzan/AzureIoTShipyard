@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Text.Json.Nodes;
 using AzureIoT.Rest;
 using DotNetAzureHarness.RestCore.Auth;
+using DotNetAzureHarness.Rest;
 
 namespace Shipyard.Scenarios;
 
@@ -40,15 +41,15 @@ internal static class Infrastructure
 
         await Grant(dpsId, RoleAssignments.Contributor, namespacePrincipal);
         await Grant(namespaceId, RoleAssignments.Contributor, Principal(dps, "DPS"));
-        await Grant(namespaceId, RoleAssignments.AdrAdministrator, namespacePrincipal);
+        await Grant(namespaceId, IotRoles.AdrAdministrator, namespacePrincipal);
         await Grant(hubId, RoleAssignments.Contributor, namespacePrincipal);
-        await Grant(hubId, RoleAssignments.IotHubDataContributor, namespacePrincipal);
+        await Grant(hubId, IotRoles.IotHubDataContributor, namespacePrincipal);
         await Grant(namespaceId, RoleAssignments.Contributor, Principal(hub, "IoT Hub"));
 
         // The data roles of whoever runs the scenarios: Owner is not enough for the data planes.
         var (caller, callerType) = await c.CallerAsync(ct);
-        await Grant(dpsId, RoleAssignments.DpsDataContributor, caller, callerType);
-        await Grant(hubId, RoleAssignments.IotHubDataContributor, caller, callerType);
+        await Grant(dpsId, IotRoles.DpsDataContributor, caller, callerType);
+        await Grant(hubId, IotRoles.IotHubDataContributor, caller, callerType);
         c.Log($"     role assignments: {granted} new");
         if (granted > 0)
         {

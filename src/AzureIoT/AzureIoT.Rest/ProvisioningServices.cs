@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using DotNetAzureHarness.RestCore.Arm;
+using DotNetAzureHarness.Rest;
 
 namespace AzureIoT.Rest;
 
@@ -37,7 +38,7 @@ public sealed class ProvisioningServices(ArmClient arm, string subscriptionId, s
             ["properties"] = properties,
         };
         if (tags is { Count: > 0 })
-            body["tags"] = ResourceGroups.Tags(tags);
+            body["tags"] = ArmTags.ToJson(tags);
         if (systemIdentity)
             body["identity"] = new JsonObject { ["type"] = "SystemAssigned" };
         return (await arm.PutAsync(Path(name), ApiVersions.ProvisioningServices, body, ct).ConfigureAwait(false))!;

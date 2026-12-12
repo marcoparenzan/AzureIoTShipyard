@@ -33,9 +33,9 @@ Una procedura rappresenta un tipo di risorsa e può dichiarare `order` (posizion
 
 ## REST library (`src/AzureIoT/`, from December 2026)
 
-- The REST foundation is the package `DotNetAzureHarness.RestCore` (local feed), from [DotNetAzureHarness](https://github.com/marcoparenzan/DotNetAzureHarness); it lived here until 2026-12-12.
-- `AzureIoT.Pki` (+ `.Tests`): local PKI. It covers P-384 CAs, bootstrap credentials, CSRs, verification certificates, ADR issued chains, chain validation with the ADR-extension tolerance, and signed payloads. It makes no Azure call. Details: [docs/api/PKI.md](docs/api/PKI.md).
-- `AzureIoT.Rest` (+ `.Tests`): ARM and data-plane operations on `DotNetAzureHarness.RestCore`: resource groups, IoT Hub, DPS (CA certificates, enrollment groups), ADR namespace and devices, hub identities. Details: [docs/api/REST.md](docs/api/REST.md).
+- The Azure base is the packages `DotNetAzureHarness.RestCore`, `.Rest` (resource groups, role assignments) and `.Pki` (local feed), from [DotNetAzureHarness](https://github.com/marcoparenzan/DotNetAzureHarness); it lived here until 2026-12-12.
+- `AzureIoT.Pki` (+ `.Tests`): what IoT adds to `DotNetAzureHarness.Pki`: ADR issued chains, the DPS bootstrap CA, the device file layout. Details: [docs/api/PKI.md](docs/api/PKI.md).
+- `AzureIoT.Rest` (+ `.Tests`): ARM and data-plane operations on `DotNetAzureHarness.RestCore` and `.Rest`: IoT Hub, DPS (CA certificates, enrollment groups), ADR namespace and devices, hub identities. Details: [docs/api/REST.md](docs/api/REST.md).
 - `ScenarioRunner` is the one way to run scenarios: the console command and the desktop page (`Components/Scenarios.razor` over `IScenarioService`) both call it.
 - `Shipyard.Scenarios` uses `Fabric.Pipelines` (package from AzureDataHarness) for S15 and S98: IoT depends on Data, never the reverse.
 - `AzureIoT.Device` (+ `.Tests`): the device side over HTTPS with X.509 (DPS registration with CSR, telemetry), on RestCore and `AzureIoT.Pki`. Details: [docs/api/DEVICE.md](docs/api/DEVICE.md).

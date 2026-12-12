@@ -1,4 +1,5 @@
 using AzureIoT.Pki;
+using DotNetAzureHarness.Pki;
 
 namespace Shipyard.Scenarios.Tests;
 

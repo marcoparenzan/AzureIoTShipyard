@@ -8,6 +8,8 @@ using DotNetAzureHarness.RestCore.Auth;
 using DotNetAzureHarness.RestCore.Http;
 using Fabric.Pipelines;
 using Fabric.Rest;
+using DotNetAzureHarness.Pki;
+using DotNetAzureHarness.Rest;
 
 namespace Shipyard.Scenarios;
 

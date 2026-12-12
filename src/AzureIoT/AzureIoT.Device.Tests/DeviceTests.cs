@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json.Nodes;
 using AzureIoT.Pki;
 using DotNetAzureHarness.RestCore.Http;
+using DotNetAzureHarness.Pki;
 
 namespace AzureIoT.Device.Tests;
 

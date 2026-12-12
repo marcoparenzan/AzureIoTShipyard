@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using DotNetAzureHarness.RestCore.Arm;
+using DotNetAzureHarness.Rest;
 
 namespace AzureIoT.Rest;
 
@@ -27,7 +28,7 @@ public sealed class Adr(ArmClient arm, string subscriptionId, string resourceGro
             ["properties"] = new JsonObject { ["outboundIdentity"] = new JsonObject { ["type"] = "SystemAssigned" } },
         };
         if (tags is { Count: > 0 })
-            body["tags"] = ResourceGroups.Tags(tags);
+            body["tags"] = ArmTags.ToJson(tags);
         return (await arm.PutAsync(Namespace.ToString(), ApiVersions.Adr, body, ct).ConfigureAwait(false))!;
     }
 

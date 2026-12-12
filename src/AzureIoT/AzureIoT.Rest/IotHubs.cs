@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using DotNetAzureHarness.RestCore.Arm;
+using DotNetAzureHarness.Rest;
 
 namespace AzureIoT.Rest;
 
@@ -38,7 +39,7 @@ public sealed class IotHubs(ArmClient arm, string subscriptionId, string resourc
             ["properties"] = new JsonObject(),
         };
         if (tags is { Count: > 0 })
-            body["tags"] = ResourceGroups.Tags(tags);
+            body["tags"] = ArmTags.ToJson(tags);
         if (systemIdentity)
             body["identity"] = new JsonObject { ["type"] = "SystemAssigned" };
         return (await arm.PutAsync(Path(name), ApiVersions.IotHubs, body, ct).ConfigureAwait(false))!;

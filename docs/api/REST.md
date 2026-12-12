@@ -1,6 +1,7 @@
 # AzureIoT.Rest
 
-Phase 3 of the [plan](../PLAN.md), first part. Typed operations over `DotNetAzureHarness.RestCore`: no SDK, no CLI.
+Phase 3 of the [plan](../PLAN.md), first part. Typed IoT operations over `DotNetAzureHarness.RestCore`: no SDK, no CLI. Resource groups and role assignments are general ARM and live in
+[DotNetAzureHarness.Rest](https://github.com/marcoparenzan/DotNetAzureHarness/blob/master/docs/REST.md) (moved on 2026-12-12).
 
 - Project: `src/AzureIoT/AzureIoT.Rest` · tests: `src/AzureIoT/AzureIoT.Rest.Tests`
 - Every class takes an `ArmClient` and the scope ids. Bodies and results are `JsonNode`, so nothing hides the REST shape.
@@ -22,8 +23,7 @@ await adr.CreateDeviceAsync("robot-01", "uksouth");
 
 | Class | Operations | REST (after `https://management.azure.com`) | api-version |
 |---|---|---|---|
-| `ResourceGroups` | Get, Ensure, Delete, ListResources, ProviderState, RegisterProvider | `/subscriptions/{sub}/resourceGroups/{rg}`, `/providers/{ns}` | `2021-04-01` |
-| `IotHubs` | Get, List, Ensure (sku, capacity, tags), Delete, `HostName` | `…/providers/Microsoft.Devices/IotHubs/{name}` | `2023-06-30` |
+| `IotHubs` | Get, List, Ensure (sku, capacity, tags, system identity), Delete, `HostName`, SetEventHubRoute, RemoveEventHubRoute | `…/providers/Microsoft.Devices/IotHubs/{name}` | `2023-06-30` |
 | `ProvisioningServices` | Get, Ensure (with or without linked hubs), Delete, `IdScope` | `…/providers/Microsoft.Devices/provisioningServices/{name}` | `2025-02-01-preview` |
 | `ProvisioningServices` certificates | Get, Upload, GenerateVerificationCode, Verify, Delete, `EnsureVerifiedCaAsync` (all changes with `If-Match`) | `…/provisioningServices/{dps}/certificates/{name}[/generateVerificationCode\|/verify]` | `2022-12-12` |
 | `DpsEnrollments` (data plane) | GetGroup, EnsureX509CaGroup (optional ADR issuer and static hubs), DeleteGroup | `https://{serviceOperationsHostName}/enrollmentGroups/{id}` | `2026-11-02-preview` |
@@ -31,6 +31,11 @@ await adr.CreateDeviceAsync("robot-01", "uksouth");
 | `Adr` namespace | Get, Ensure, Delete | `…/providers/Microsoft.DeviceRegistry/namespaces/{ns}` | `2026-11-01` |
 | `Adr` devices | List, Get, FindByExternalId, Create, SetEnabled, Update, Delete | `…/namespaces/{ns}/registryDevices/{d}` | `2026-11-01` |
 | `Adr` profiles | ListAuthenticationProfiles, RevokeCertificates | `…/registryDevices/{d}/authenticationProfiles[/{p}/revokeCertificates]` | `2026-11-02-preview` |
+| `Adr` links | LinkDps, LinkHub (waits for `linkingState` Succeeded) | PATCH `…/namespaces/{ns}` | `2026-11-02-preview` |
+| `Adr` certificates | EnsureRootCa, EnsureIssuingCa, EnsureCertificatePolicy, Delete policy and CA | `…/namespaces/{ns}/certificateAuthorities/{ca}[/certificatePolicies/{p}]` | `2026-11-02-preview` |
+| `Adr` groups | EnsureGroup, ListGroupMembers, DeleteGroup | `…/namespaces/{ns}/groups/{g}` | `2026-11-02-preview` |
+| `EventGrid` | Get, EnsureMqttNamespace, SetThumbprintClient, Delete, `MqttHostName` | `…/providers/Microsoft.EventGrid/namespaces/{n}[/clients/{c}]` | `2025-02-15` |
+| `IotRoles` | role definition ids: IoT Hub Data Contributor, DPS Data Contributor, Azure Device Registry Administrator | | |
 
 All api-versions are in [`ApiVersions`](../../src/AzureIoT/AzureIoT.Rest/ApiVersions.cs).
 
@@ -50,10 +55,11 @@ When the tenant wants MFA, ARM answers 401 with `WWW-Authenticate: … claims="�
 
 | What | Result |
 |---|---|
-| Paths, api-versions, bodies, LRO wait, paging, Ensure-without-overwrite, `If-Match`, claims challenge | 11 offline tests, passed |
+| Paths, api-versions, bodies, LRO wait, paging, Ensure-without-overwrite, `If-Match`, claims challenge | offline tests, passed |
+| Infrastructure from nothing: ADR namespace, DPS, hub, roles, links, CAs, policy, group, route, Event Grid (scenarios S0 to S15) | passed (2026-12-12) |
 | Against Azure, read-only (2026-12-12) | resource group, provider, resources, hubs, DPS, ADR namespace, devices, authentication profile: passed |
-| Against Azure, writes (2026-12-12) | ADR registry device create, disable, get, delete: passed (needs a token with MFA, see OPENPOINTS). Hub, DPS and namespace writes: **not run** |
+| Against Azure, writes (2026-12-12) | ADR registry device create, disable, get, delete: passed (needs a token with MFA, see OPENPOINTS). Hub, DPS and namespace writes: passed with scenario S0 |
 | DPS CA upload, proof of possession with `AzureIoT.Pki`, second run unchanged, X.509 enrollment group, delete of both (`shy-ca-test`, `shy-group-test`) | passed (2026-12-12) |
 | IoT Hub device identity create (SAS), get, twin, delete (`shy-test-01`) | passed (2026-12-12) |
 
-Not yet implemented: hub certificates and device acceptance check, ADR certificate authorities, policies, groups, jobs. The device side (registration, telemetry) is in [AzureIoT.Device](DEVICE.md).
+Not yet implemented: hub certificates and device acceptance check, ADR jobs. The device side (registration, telemetry) is in [AzureIoT.Device](DEVICE.md).

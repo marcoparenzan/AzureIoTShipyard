@@ -5,17 +5,8 @@ namespace AzureIoT.Rest;
 /// </summary>
 public static class ApiVersions
 {
-    /// <summary>Resource groups (<c>Microsoft.Resources</c>). Standard ARM.</summary>
-    public const string ResourceGroups = "2021-04-01";
-
-    /// <summary>Role assignments (<c>Microsoft.Authorization</c>). Standard ARM.</summary>
-    public const string RoleAssignments = "2022-04-01";
-
     /// <summary>Event Grid namespaces and MQTT clients (<c>Microsoft.EventGrid</c>).</summary>
     public const string EventGrid = "2025-02-15";
-
-    /// <summary>Resource providers (<c>Microsoft.Resources</c>). Standard ARM.</summary>
-    public const string Providers = "2021-04-01";
 
     /// <summary>IoT Hub ARM resource (<c>Microsoft.Devices/IotHubs</c>). Standard ARM.</summary>
     public const string IotHubs = "2023-06-30";

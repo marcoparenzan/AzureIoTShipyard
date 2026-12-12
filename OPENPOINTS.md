@@ -10,7 +10,6 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 - No offline test of the scenario flows (only catalogue and settings).
 - The console project now references the libraries, so `AzureIoTShipyard.Desktop.Core` gets them transitively.
 
-- **Intermittent test failure, not identified**: on 2026-12-12 one of the 27 tests of `AzureIoT.Pki.Tests` failed once (first run right after a build); 86 further runs passed and the test name was not captured. Next time run with `--logger "trx" --results-directory D:\Dev\BuildArtifacts\logs` to keep it.
 
 ## REST library — phase 4, first part (`AzureIoT.Device`, 2026-12-12)
 
@@ -47,7 +46,7 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 - **Not verified live**: PUT/PATCH/DELETE and the three long-running-operation paths. They need a test resource group or subscription, with ids kept outside the repositories (plan decision **D9**, open).
 - **Verified live, read-only**: Azure CLI token, ARM list of subscriptions and resource groups with paging, GET of a missing resource group returning null.
 - **Refresh token in memory only**: a device code sign-in lasts as long as the process. A persisted, protected token cache (DPAPI on Windows) is to be decided.
-- **Moved (2026-12-12)**: RestCore now is `DotNetAzureHarness.RestCore`, in its own repository, consumed from the local feed. A fresh clone of this repository builds only after that package has been packed; it is not on nuget.org.
+- **Moved (2026-12-12)**: RestCore now is `DotNetAzureHarness.RestCore`, in its own repository, consumed from the local feed. The general ARM operations and the PKI followed (`DotNetAzureHarness.Rest`, `.Pki`). A fresh clone of this repository builds only after those packages have been packed; they are not on nuget.org.
 - **Build output**: the new `src/AzureIoT/*` projects build into `D:\Dev\BuildArtifacts\AzureIoTShipyard\`. The older projects (Console, Desktop, Desktop.Core, tests) still build into `bin/obj` inside the repository; moving them is a separate change, because Desktop copies `procedures/` next to its executable.
 - **Tooling**: `dotnet sln add` fails with `.slnx` for these projects ("Solution folder 'AzureIoT' already contains a project…") and does not save; `src/AzureIoTShipyard.slnx` was edited by hand.
 - **Restore warnings `NU1900`** on the Desktop projects on 2026-12-11: `api.nuget.org` was not resolvable at that moment (vulnerability check only, the build succeeded).

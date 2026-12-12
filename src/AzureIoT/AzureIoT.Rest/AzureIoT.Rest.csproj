@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>AzureIoT.Rest</RootNamespace>
-    <Description>Azure IoT operations over REST only: resource groups, IoT Hub, DPS, Azure Device Registry. Built on DotNetAzureHarness.RestCore, no SDK, no CLI.</Description>
+    <Description>Azure IoT operations over REST only: IoT Hub, DPS, Azure Device Registry. Built on DotNetAzureHarness.RestCore, no SDK, no CLI.</Description>
     <PackageTags>azure;iot;rest;dps;adr</PackageTags>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="DotNetAzureHarness.RestCore" Version="0.1.0-net11-preview.1" />
+    <PackageReference Include="DotNetAzureHarness.Rest" Version="0.1.0-net11-preview.1" />
     <InternalsVisibleTo Include="AzureIoT.Rest.Tests" />
   </ItemGroup>
 </Project>

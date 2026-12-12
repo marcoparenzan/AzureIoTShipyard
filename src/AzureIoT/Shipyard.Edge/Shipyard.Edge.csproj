@@ -11,4 +11,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Shipyard.Edge.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AzureIoT.Rest\AzureIoT.Rest.csproj" />
+  </ItemGroup>
 </Project>

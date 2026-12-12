@@ -27,10 +27,12 @@ The **Edge** module goes from a Windows machine to Azure IoT Operations. Run the
 | 3. Providers and resource group | REST | |
 | 4. Connect the cluster | `az connectedk8s connect` from Windows, agents upgraded by hand; k3s restarted with the Arc OIDC issuer; `cluster-connect` and `custom-locations` enabled | Azure CLI, `az login` |
 | 5-6. Key Vault, managed identities | REST | |
-| 7-10. Prepare, create, secret sync, identity | `az iot ops ...` | Azure CLI, a Device Registry namespace and a schema registry |
+| 7. Schema registry and namespace | REST: storage account (hierarchical namespace), container, schema registry and its role on the container, Device Registry namespace | |
+| 8-11. Prepare, create, secret sync, identity | `az iot ops ...` | Azure CLI |
 
 Devices of the instance (list, create, endpoint, enable, disable, delete) are REST calls. **Edge removal** deletes the
 instance, disconnects Arc, and uninstalls k3s with its scheduled task. Your `~/.kube/config` is never touched.
+The Key Vault, identities, storage account, schema registry and namespace stay: delete the edge resource group to remove them.
 
 The Azure CLI is the one of Windows: nothing is installed or signed in inside WSL.
 

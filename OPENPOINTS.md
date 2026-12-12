@@ -73,4 +73,5 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 - `az iot ops secretsync enable` and `identity assign` were kept in the CLI without checking whether plain ARM calls would do.
 - Not carried over from the procedures: k9s and kubectl installation (WSL and Windows), the fixed tags of the Arc cluster, writing `~/.kube/config`.
 - As before, the secret sync identity gets Contributor on the Key Vault; check whether it needs a data role too.
-- **Missing**: the creation of the schema registry (with its storage account) and of a Device Registry namespace for IoT Operations. The old Azure IoT ADR procedure did it; step 8 needs both to exist.
+- Step 7 (schema registry and namespace) is not verified live. It repeats over REST what `az iot ops schema registry create` does, read from the source of the extension; the storage account keeps public network access, as the registry needs it.
+- Step 7 does not set the project tags that the old Azure IoT ADR procedure set.

@@ -88,7 +88,7 @@ public sealed class EdgeModuleTests : IDisposable
         var operations = Module().Operations;
 
         Assert.Equal(operations.Count, operations.Select(o => o.Id).Distinct().Count());
-        Assert.All(["edge.wsl", "edge.k3s", "edge.arc", "edge.init", "edge.create", "edge.delete-instance", "edge.delete-arc", "edge.delete-k3s", "edge.device-delete"],
+        Assert.All(["edge.wsl", "edge.k3s", "edge.arc", "edge.registry", "edge.init", "edge.create", "edge.delete-instance", "edge.delete-arc", "edge.delete-k3s", "edge.device-delete"],
             id => Assert.NotNull(operations.Single(o => o.Id == id).Confirmation));
         Assert.Empty(processes);
     }
@@ -210,6 +210,71 @@ public sealed class EdgeModuleTests : IDisposable
         Assert.Empty(processes);
     }
 
+    private const string Group = $"/subscriptions/{Sub}/resourceGroups/rg-edge/providers";
+
+    private Task<string> CreateRegistry(string account = "stedge01") => Execute("edge.registry",
+        ("edge.storageAccount", account), ("edge.schemaRegistry", "sr-demo"), ("edge.namespace", "ns-edge"));
+
+    [Fact]
+    public async Task CreatesTheStorageTheSchemaRegistryItsAccessAndTheNamespace()
+    {
+        await CreateRegistry();
+
+        var puts = azure.Requests.Where(r => r.Method == "PUT").ToList();
+        var container = $"{Group}/Microsoft.Storage/storageAccounts/stedge01/blobServices/default/containers/schemaregistry";
+        Assert.Equal(5, puts.Count);
+        Assert.Equal($"{Group}/Microsoft.Storage/storageAccounts/stedge01", puts[0].Path);
+        Assert.True(JsonNode.Parse(puts[0].Body!)!["properties"]!["isHnsEnabled"]!.GetValue<bool>());
+        Assert.Equal(container, puts[1].Path);
+        Assert.Equal($"{Group}/Microsoft.DeviceRegistry/schemaRegistries/sr-demo", puts[2].Path);
+        Assert.Equal("https://stedge01.blob.core.windows.net/schemaregistry", JsonNode.Parse(puts[2].Body!)!["properties"]!["storageAccountContainerUrl"]!.GetValue<string>());
+        // The role is on the container only, not on the account.
+        Assert.StartsWith(container + "/providers/Microsoft.Authorization/roleAssignments/", puts[3].Path);
+        Assert.Contains("ba92f5b4-2d11-453d-a403-e96b0029c9fe", puts[3].Body);
+        Assert.Contains("principal-1", puts[3].Body);
+        Assert.Equal($"{Group}/Microsoft.DeviceRegistry/namespaces/ns-edge", puts[4].Path);
+    }
+
+    [Fact]
+    public async Task RunningItAgainCreatesNothing()
+    {
+        await CreateRegistry();
+        azure.Requests.Clear();
+
+        await CreateRegistry();
+
+        Assert.DoesNotContain(azure.Requests, r => r.Method == "PUT");
+    }
+
+    [Theory]
+    [InlineData("st-edge")]
+    [InlineData("StEdge")]
+    [InlineData("st")]
+    public async Task RefusesAStorageNameAzureWouldNotAccept(string account)
+    {
+        await Assert.ThrowsAsync<ArgumentException>(() => CreateRegistry(account));
+        Assert.Empty(azure.Requests);
+    }
+
+    [Fact]
+    public async Task RefusesAStorageWithoutHierarchicalNamespace()
+    {
+        azure.Existing[$"{Group}/Microsoft.Storage/storageAccounts/stedge01"] = """{"properties":{"isHnsEnabled":false}}""";
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateRegistry());
+        Assert.DoesNotContain(azure.Requests, r => r.Method == "PUT");
+    }
+
+    [Fact]
+    public async Task RefusesARegistryThatUsesAnotherStorageBeforeCreatingAnything()
+    {
+        azure.Existing[$"{Group}/Microsoft.DeviceRegistry/schemaRegistries/sr-demo"] =
+            """{"properties":{"storageAccountContainerUrl":"https://other.blob.core.windows.net/schemaregistry"}}""";
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateRegistry());
+        Assert.DoesNotContain(azure.Requests, r => r.Method == "PUT");
+    }
+
     [Fact]
     public async Task RefusesADeviceNameThatIsAPath() =>
         await Assert.ThrowsAsync<ArgumentException>(() => Execute("edge.device-delete", ("edge.device", "a/../../b")));
@@ -228,13 +293,30 @@ public sealed class EdgeModuleTests : IDisposable
 
         private int clusterReads;
 
+        /// <summary>Resources that exist: put by the test, or created by a PUT.</summary>
+        public Dictionary<string, string> Existing { get; } = new(StringComparer.OrdinalIgnoreCase);
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
             var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
             Requests.Add((request.Method.Method, path, body));
             if (request.Method == HttpMethod.Put)
-                return Json(HttpStatusCode.OK, """{"properties":{"provisioningState":"Succeeded"}}""");
+            {
+                // What Azure adds to the body: the blob endpoint of a storage account, the principal of a system identity.
+                var created = JsonNode.Parse(body!)!.AsObject();
+                created["properties"] ??= new JsonObject();
+                created["properties"]!["provisioningState"] = "Succeeded";
+                if (path.Contains("/storageAccounts/", StringComparison.Ordinal) && !path.Contains("/blobServices/", StringComparison.Ordinal))
+                    created["properties"]!["primaryEndpoints"] = new JsonObject { ["blob"] = $"https://{path.Split('/')[^1]}.blob.core.windows.net/" };
+                if (created["identity"] is JsonObject identity)
+                    identity["principalId"] = "principal-1";
+                Existing[path] = created.ToJsonString();
+                return Json(HttpStatusCode.OK, Existing[path]);
+            }
+
+            if (Existing.TryGetValue(path, out var stored))
+                return Json(HttpStatusCode.OK, stored);
             // Not there at the first read (so it gets connected), there afterwards.
             if (path.EndsWith("/connectedClusters/arc-demo", StringComparison.Ordinal) && clusterReads++ > 0)
                 return Json(HttpStatusCode.OK, """{"location":"westeurope","properties":{"oidcIssuerProfile":{"issuerUrl":"https://issuer.example/t/c/"}}}""");

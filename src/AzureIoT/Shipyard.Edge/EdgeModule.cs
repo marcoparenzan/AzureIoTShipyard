@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Adr = AzureIoT.Rest.Adr;
 using DotNetAzureHarness.Operations;
 using DotNetAzureHarness.Rest;
 using DotNetAzureHarness.RestCore.Arm;
@@ -22,10 +23,14 @@ public sealed class EdgeModule : IHarnessModule
     private const string CustomLocationApi = "2021-08-15";
     private const string InstanceApi = "2026-10-01";
     private const string DeviceRegistryApi = "2026-11-01";
+    private const string StorageApi = "2025-08-01";
+    private const string SchemaRegistryApi = "2026-04-01";
+    private const string StorageBlobDataContributor = "ba92f5b4-2d11-453d-a403-e96b0029c9fe"; // built-in role
+    private const string SchemaContainer = "schemaregistry";
     private const string AioNamespace = "azure-iot-operations";
 
     private static readonly string[] Providers =
-        ["Microsoft.ExtendedLocation", "Microsoft.Kubernetes", "Microsoft.KubernetesConfiguration", "Microsoft.IoTOperations", "Microsoft.DeviceRegistry", "Microsoft.SecretSyncController", "Microsoft.KeyVault", "Microsoft.ManagedIdentity"];
+        ["Microsoft.ExtendedLocation", "Microsoft.Kubernetes", "Microsoft.KubernetesConfiguration", "Microsoft.IoTOperations", "Microsoft.DeviceRegistry", "Microsoft.SecretSyncController", "Microsoft.KeyVault", "Microsoft.ManagedIdentity", "Microsoft.Storage"];
 
     private readonly Wsl wsl;
     private readonly AzureCli az;
@@ -377,7 +382,19 @@ public sealed class EdgeModule : IHarnessModule
         };
         yield return new()
         {
-            Id = "edge.init", Group = Aio, Title = "7. Prepare the cluster for IoT Operations",
+            Id = "edge.registry", Group = Aio, Title = "7. Schema registry and namespace",
+            Description = "Creates what the instance asks for: the Device Registry namespace, and the schema registry with its storage account.",
+            Confirmation = "It creates a storage account, a schema registry and a Device Registry namespace, and gives the registry access to its container.",
+            Parameters =
+            [
+                Group(), Location(), Named("storageAccount", "Storage account") with { Help = "Unique in Azure: 3 to 24 lowercase letters and digits." },
+                Named("schemaRegistry", "Schema registry"), Named("namespace", "Device Registry namespace"),
+            ],
+            RunAsync = CreateRegistryAsync,
+        };
+        yield return new()
+        {
+            Id = "edge.init", Group = Aio, Title = "8. Prepare the cluster for IoT Operations",
             Description = "Installs the base extensions on the Arc cluster (az iot ops init).",
             Confirmation = "It installs extensions on the cluster.",
             Parameters = [Distro(), Group(), Cluster()],
@@ -392,7 +409,7 @@ public sealed class EdgeModule : IHarnessModule
         };
         yield return new()
         {
-            Id = "edge.create", Group = Aio, Title = "8. Create the instance",
+            Id = "edge.create", Group = Aio, Title = "9. Create the instance",
             Description = "Creates the IoT Operations instance with a small broker, on the chosen Device Registry namespace (az iot ops create).",
             Confirmation = "It deploys Azure IoT Operations: it takes a long time and uses much of the machine.",
             Parameters =
@@ -419,7 +436,7 @@ public sealed class EdgeModule : IHarnessModule
         };
         yield return new()
         {
-            Id = "edge.secretsync", Group = Aio, Title = "9. Secret sync",
+            Id = "edge.secretsync", Group = Aio, Title = "10. Secret sync",
             Description = "Synchronises the Key Vault to the cluster with the secret sync identity (az iot ops secretsync enable).",
             Parameters = [Group(), Instance(), Named("keyVault", "Key Vault"), Named("secretsIdentity", "Secret sync identity")],
             RunAsync = async (c, ct) =>
@@ -432,7 +449,7 @@ public sealed class EdgeModule : IHarnessModule
         };
         yield return new()
         {
-            Id = "edge.identity", Group = Aio, Title = "10. Instance identity",
+            Id = "edge.identity", Group = Aio, Title = "11. Instance identity",
             Description = "Assigns the identity of the instance (az iot ops identity assign).",
             Parameters = [Group(), Instance(), Named("opsIdentity", "Instance identity")],
             RunAsync = async (c, ct) =>
@@ -442,6 +459,61 @@ public sealed class EdgeModule : IHarnessModule
                 return "Identity assigned.";
             },
         };
+    }
+
+    /// <summary>What <c>az iot ops schema registry create</c> does, over REST. Every part is kept when it already exists.</summary>
+    private async Task<string> CreateRegistryAsync(OperationContext c, CancellationToken ct)
+    {
+        var account = c["edge.storageAccount"];
+        if (account.Length is < 3 or > 24 || !account.All(ch => char.IsAsciiDigit(ch) || char.IsAsciiLetterLower(ch)))
+            throw new ArgumentException($"'{account}' is not a storage account name: 3 to 24 lowercase letters and digits.");
+        var accountId = IdOf(c, "Microsoft.Storage", "storageAccounts", account);
+        var registryId = IdOf(c, "Microsoft.DeviceRegistry", "schemaRegistries", c["edge.schemaRegistry"]);
+
+        // Looked at first: a registry on another account must stop the operation before anything is created.
+        var registry = await c.Arm.GetOrNullAsync(registryId, SchemaRegistryApi, ct);
+        if (registry?["properties"]?["storageAccountContainerUrl"]?.GetValue<string>() is { } used
+            && !used.StartsWith($"https://{account}.", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"The schema registry {c["edge.schemaRegistry"]} already uses another storage: {used}");
+
+        var storage = await c.Arm.GetOrNullAsync(accountId, StorageApi, ct);
+        if (storage is null)
+        {
+            await c.Arm.PutAsync(accountId, StorageApi, new JsonObject
+            {
+                ["location"] = c["edge.location"],
+                ["kind"] = "StorageV2",
+                ["sku"] = new JsonObject { ["name"] = "Standard_LRS" },
+                ["properties"] = new JsonObject { ["isHnsEnabled"] = true, ["allowBlobPublicAccess"] = false, ["minimumTlsVersion"] = "TLS1_2" },
+            }, ct);
+            storage = await c.Arm.GetAsync(accountId, StorageApi, ct);
+        }
+
+        if (storage!["properties"]?["isHnsEnabled"]?.GetValue<bool>() != true)
+            throw new InvalidOperationException($"The storage account {account} has no hierarchical namespace, which the schema registry requires.");
+
+        var container = $"{accountId}/blobServices/default/containers/{SchemaContainer}";
+        if (await c.Arm.GetOrNullAsync(container, StorageApi, ct) is null)
+            await c.Arm.PutAsync(container, StorageApi, new JsonObject(), ct);
+
+        if (registry is null)
+        {
+            var url = storage["properties"]!["primaryEndpoints"]!["blob"]!.GetValue<string>().TrimEnd('/') + "/" + SchemaContainer;
+            await c.Arm.PutAsync(registryId, SchemaRegistryApi, new JsonObject
+            {
+                ["location"] = c["edge.location"],
+                ["identity"] = new JsonObject { ["type"] = "SystemAssigned" },
+                ["properties"] = new JsonObject { ["namespace"] = c["edge.schemaRegistry"], ["storageAccountContainerUrl"] = url },
+            }, ct);
+            registry = await c.Arm.GetAsync(registryId, SchemaRegistryApi, ct);
+        }
+
+        var principal = registry!["identity"]?["principalId"]?.GetValue<string>()
+                        ?? throw new InvalidOperationException($"The schema registry {c["edge.schemaRegistry"]} has no system identity.");
+        await new RoleAssignments(c.Arm, c.SubscriptionId).EnsureAsync(container, StorageBlobDataContributor, principal, "ServicePrincipal", ct);
+
+        await new Adr(c.Arm, c.SubscriptionId, c["edge.resourceGroup"], Segment(c["edge.namespace"])).EnsureNamespaceAsync(c["edge.location"], ct);
+        return $"Schema registry {c["edge.schemaRegistry"]} and namespace {c["edge.namespace"]} are ready.";
     }
 
     private static async Task<JsonNode> IdentityAsync(OperationContext c, string name, CancellationToken ct)

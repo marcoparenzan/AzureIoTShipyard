@@ -79,6 +79,14 @@ public sealed class DpsEnrollments
         return response.Json()!;
     }
 
+    /// <summary>The registration record of a device (status, assigned hub), or null.</summary>
+    public async Task<JsonNode?> GetRegistrationAsync(string registrationId, CancellationToken ct = default)
+    {
+        var uri = new Uri($"https://{host}/registrations/{Uri.EscapeDataString(registrationId)}?api-version={ApiVersions.DpsService}");
+        var response = await rest.SendAsync(new RestRequest(HttpMethod.Get, uri) { Auth = auth, AcceptStatus = [404] }, ct).ConfigureAwait(false);
+        return response.StatusCode == 404 ? null : response.Json();
+    }
+
     /// <summary>Deletes the registration record of a device. False when there was none.</summary>
     public async Task<bool> DeleteRegistrationAsync(string registrationId, CancellationToken ct = default)
     {

@@ -75,6 +75,9 @@ public sealed class ScenarioContext
         return new DpsEnrollments(rest, tokens, resource["properties"]!["serviceOperationsHostName"]!.GetValue<string>());
     }
 
+    /// <summary>Event Grid namespaces.</summary>
+    public AzureIoT.Rest.EventGrid EventGrid => new(Arm, Settings.SubscriptionId, Settings.ResourceGroup);
+
     /// <summary>The Eventstream to Eventhouse pipeline in the configured Fabric workspace.</summary>
     public async Task<(Workspace Workspace, EventstreamToEventhouse Pipeline)> FabricAsync(CancellationToken ct)
     {

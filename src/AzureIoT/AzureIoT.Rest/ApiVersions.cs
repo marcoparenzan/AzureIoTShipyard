@@ -11,6 +11,9 @@ public static class ApiVersions
     /// <summary>Role assignments (<c>Microsoft.Authorization</c>). Standard ARM.</summary>
     public const string RoleAssignments = "2022-04-01";
 
+    /// <summary>Event Grid namespaces and MQTT clients (<c>Microsoft.EventGrid</c>).</summary>
+    public const string EventGrid = "2025-02-15";
+
     /// <summary>Resource providers (<c>Microsoft.Resources</c>). Standard ARM.</summary>
     public const string Providers = "2021-04-01";
 

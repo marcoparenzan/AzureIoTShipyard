@@ -171,4 +171,37 @@ public sealed class Adr(ArmClient arm, string subscriptionId, string resourceGro
     private async Task<JsonNode> EnsureAsync(ResourceId id, string location, JsonObject properties, CancellationToken ct) =>
         await arm.GetOrNullAsync(id.ToString(), ApiVersions.AdrPreview, ct).ConfigureAwait(false)
         ?? (await arm.PutAsync(id.ToString(), ApiVersions.AdrPreview, new JsonObject { ["location"] = location, ["properties"] = properties }, ct).ConfigureAwait(false))!;
+
+    private string GroupPath(string group) => Namespace.Child("groups", group).ToString();
+
+    /// <summary>Creates or replaces a query group of registry devices, for example <c>WHERE model = 'SensorV1'</c>.</summary>
+    public async Task<JsonNode> EnsureGroupAsync(string group, string queryFilter, string location, CancellationToken ct = default) =>
+        (await arm.PutAsync(GroupPath(group), ApiVersions.AdrPreview, new JsonObject
+        {
+            ["location"] = location,
+            ["properties"] = new JsonObject { ["groupType"] = "RegistryDevice", ["queryFilter"] = queryFilter },
+        }, ct).ConfigureAwait(false))!;
+
+    /// <summary>The members of a group, following <c>skipToken</c>.</summary>
+    public async Task<IReadOnlyList<JsonNode>> ListGroupMembersAsync(string group, CancellationToken ct = default)
+    {
+        var members = new List<JsonNode>();
+        string? token = null;
+        do
+        {
+            var body = new JsonObject();
+            if (token is not null)
+                body["skipToken"] = token;
+            var page = await arm.PostAsync(GroupPath(group) + "/listMembers", ApiVersions.AdrPreview, body, ct).ConfigureAwait(false);
+            members.AddRange((page?["members"] as JsonArray ?? []).Select(m => m!.DeepClone()));
+            var next = page?["skipToken"]?.GetValue<string>();
+            token = next == token ? null : next;
+        }
+        while (!string.IsNullOrEmpty(token));
+        return members;
+    }
+
+    /// <summary>Deletes a group; false when it did not exist.</summary>
+    public Task<bool> DeleteGroupAsync(string group, CancellationToken ct = default) =>
+        arm.DeleteAsync(GroupPath(group), ApiVersions.AdrPreview, ct);
 }

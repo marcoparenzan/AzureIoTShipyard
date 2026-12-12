@@ -8,7 +8,7 @@ namespace Shipyard.Scenarios;
 /// <summary>Creation (S0) and deletion (S100) of the Azure resources the other scenarios work on.</summary>
 internal static class Infrastructure
 {
-    private const string OwnerTag = "shipyardOwner";
+    internal const string OwnerTag = "shipyardOwner";
 
     private static string Root(ScenarioSettings s) => $"{s.NamePrefix}-root-ca";
 
@@ -85,6 +85,9 @@ internal static class Infrastructure
             return false;
         }
 
+        var eventGrid = s.EventGridName is { Length: > 0 } n ? n : s.AdrNamespace + "-eg";
+        if (Owned(await c.EventGrid.GetAsync(eventGrid, ct), eventGrid))
+            c.Log($"     {eventGrid}: {(await c.EventGrid.DeleteAsync(eventGrid, ct) ? "deleted" : "gone")}");
         if (Owned(await c.Hubs.GetAsync(s.HubName, ct), s.HubName))
             c.Log($"     {s.HubName}: {(await c.Hubs.DeleteAsync(s.HubName, ct) ? "deleted" : "gone")}");
         if (Owned(await c.Dps.GetAsync(s.DpsName, ct), s.DpsName))

@@ -203,11 +203,25 @@ public sealed class EdgeModuleTests : IDisposable
 
         var put = Assert.Single(azure.Requests, r => r.Method == "PUT");
         Assert.EndsWith("/namespaces/ns-demo/devices/dev-1", put.Path);
+        Assert.Equal("?api-version=2026-04-01", Assert.Single(azure.ApiVersionsOfPuts)); // newer ones are refused by the cluster
         var body = JsonNode.Parse(put.Body!)!;
         Assert.Equal("CustomLocation", body["extendedLocation"]!["type"]!.GetValue<string>());
         Assert.Equal("northeurope", body["location"]!.GetValue<string>());
         Assert.Equal("m1", body["properties"]!["model"]!.GetValue<string>());
         Assert.Empty(processes);
+    }
+
+    [Theory]
+    [InlineData("Succeeded", 0)]
+    [InlineData("Failed", 1)] // a refused creation leaves the resource behind
+    public async Task WritesAnExistingDeviceAgainOnlyWhenItFailed(string state, int puts)
+    {
+        azure.Existing["/subscriptions/x/resourceGroups/rg/providers/Microsoft.DeviceRegistry/namespaces/ns-demo/devices/dev-1"] =
+            $$$"""{"properties":{"provisioningState":"{{{state}}}"}}""";
+
+        await Execute("edge.device-create");
+
+        Assert.Equal(puts, azure.Requests.Count(r => r.Method == "PUT"));
     }
 
     private const string Group = $"/subscriptions/{Sub}/resourceGroups/rg-edge/providers";
@@ -293,6 +307,8 @@ public sealed class EdgeModuleTests : IDisposable
 
         private int clusterReads;
 
+        public List<string> ApiVersionsOfPuts { get; } = [];
+
         /// <summary>Resources that exist: put by the test, or created by a PUT.</summary>
         public Dictionary<string, string> Existing { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -303,6 +319,7 @@ public sealed class EdgeModuleTests : IDisposable
             Requests.Add((request.Method.Method, path, body));
             if (request.Method == HttpMethod.Put)
             {
+                ApiVersionsOfPuts.Add(request.RequestUri.Query);
                 // What Azure adds to the body: the blob endpoint of a storage account, the principal of a system identity.
                 var created = JsonNode.Parse(body!)!.AsObject();
                 created["properties"] ??= new JsonObject();

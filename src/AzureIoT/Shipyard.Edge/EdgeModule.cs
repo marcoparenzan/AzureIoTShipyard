@@ -22,7 +22,8 @@ public sealed class EdgeModule : IHarnessModule
     private const string CustomLocationsAppId = "bc313c14-388c-4e7d-a58e-70017303ee3b"; // public id of the Microsoft application
     private const string CustomLocationApi = "2021-08-15";
     private const string InstanceApi = "2026-10-01";
-    private const string DeviceRegistryApi = "2026-11-01";
+    // The IoT Operations cluster refuses devices with a newer version than the ones its extension enables (2026-11-01 failed).
+    private const string DeviceRegistryApi = "2026-04-01";
     private const string StorageApi = "2025-08-01";
     private const string SchemaRegistryApi = "2026-04-01";
     private const string StorageBlobDataContributor = "ba92f5b4-2d11-453d-a403-e96b0029c9fe"; // built-in role
@@ -626,7 +627,8 @@ public sealed class EdgeModule : IHarnessModule
             async (c, path, ct) =>
             {
                 var (ns, location) = await InstanceAsync(c, ct);
-                if (await c.Arm.GetOrNullAsync(path, DeviceRegistryApi, ct) is not null)
+                // A creation the cluster refused leaves the resource behind in 'Failed': write it again.
+                if (await c.Arm.GetOrNullAsync(path, DeviceRegistryApi, ct) is { } old && old["properties"]?["provisioningState"]?.GetValue<string>() != "Failed")
                     return "It already exists.";
                 var region = (await c.Arm.GetAsync(ns, DeviceRegistryApi, ct))!["location"]!.GetValue<string>();
                 var properties = new JsonObject { ["enabled"] = true };

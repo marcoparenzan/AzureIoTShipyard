@@ -34,6 +34,7 @@ Una procedura rappresenta un tipo di risorsa e può dichiarare `order` (posizion
 ## REST library (`src/AzureIoT/`, from December 2026)
 
 - `Shipyard.Module` (+ `.Tests`): the scenarios as a Harness module (`IHarnessModule`), with no logic of its own: each operation calls `ScenarioRunner` with the pipeline and sign-in of the application.
+- `Shipyard.Edge` (+ `.Tests`): module for k3s, Arc and IoT Operations. Azure resources go over REST; Linux commands through `wsl.exe`; the cluster through the `KubernetesClient` library (no kubectl); the scheduled task through `schtasks.exe`; `az` (its Python, no `cmd.exe`) only for Arc connect and `az iot ops`.
 - `Shipyard.App`: Windows host (WinForms + BlazorWebView) of the Harness shell with `IotModule` and `NetworkModule`. It replaces the desktop application step by step.
 
 - The Azure base is the packages `DotNetAzureHarness.RestCore`, `.Rest` (resource groups, role assignments) and `.Pki` (local feed), from [DotNetAzureHarness](https://github.com/marcoparenzan/DotNetAzureHarness); it lived here until 2026-12-12.

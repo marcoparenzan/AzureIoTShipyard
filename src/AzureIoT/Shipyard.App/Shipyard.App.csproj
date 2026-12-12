@@ -15,6 +15,7 @@
     <PackageReference Include="DotNetAzureHarness.UI" Version="0.1.0-net11-preview.2" />
     <PackageReference Include="DotNetAzureHarness.Modules.Network" Version="0.1.0-net11-preview.1" />
     <ProjectReference Include="../Shipyard.Module/Shipyard.Module.csproj" />
+    <ProjectReference Include="../Shipyard.Edge/Shipyard.Edge.csproj" />
     <Content Update="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Harness module for the edge: k3s in WSL, Azure Arc, Azure IoT Operations and its devices. C# and REST; wsl.exe for Linux commands and the Azure CLI only where Azure has no plain API.</Description>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="DotNetAzureHarness.Operations" Version="0.1.0-net11-preview.1" />
+    <PackageReference Include="DotNetAzureHarness.Rest" Version="0.1.0-net11-preview.2" />
+    <PackageReference Include="KubernetesClient" Version="21.0.41" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Shipyard.Edge.Tests" />
+  </ItemGroup>
+</Project>

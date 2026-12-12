@@ -11,6 +11,8 @@
     <Project Path="AzureIoT/Shipyard.Module/Shipyard.Module.csproj" />
     <Project Path="AzureIoT/Shipyard.Module.Tests/Shipyard.Module.Tests.csproj" />
     <Project Path="AzureIoT/Shipyard.App/Shipyard.App.csproj" />
+    <Project Path="AzureIoT/Shipyard.Edge/Shipyard.Edge.csproj" />
+    <Project Path="AzureIoT/Shipyard.Edge.Tests/Shipyard.Edge.Tests.csproj" />
   </Folder>
   <Project Path="AzureIoTShipyard.Console/AzureIoTShipyard.Console.csproj" />
   <Project Path="AzureIoTShipyard.Desktop.Core/AzureIoTShipyard.Desktop.Core.csproj" />

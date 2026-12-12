@@ -16,6 +16,24 @@ dotnet run --project src/AzureIoT/Shipyard.App
 3. Run the scenarios `S0`-`S100` ([docs/SCENARIOS.md](docs/SCENARIOS.md)). Those that cost money or delete something ask first.
    A project of another subscription than the chosen one is refused.
 
+### Edge: k3s, Azure Arc, IoT Operations
+
+The **Edge** module goes from a Windows machine to Azure IoT Operations. Run the numbered operations in order:
+
+| Step | Does | Needs |
+|---|---|---|
+| 1. Distribution and Linux user | `wsl --install` when missing, a default user with sudo | administrator only when WSL itself is missing |
+| 2. Install k3s | k3s, a kubeconfig in `~/.kube/k3s-{distro}.yaml`, a scheduled task that keeps WSL on | |
+| 3. Providers and resource group | REST | |
+| 4. Connect the cluster | `az connectedk8s connect` from Windows | Azure CLI, `az login` |
+| 5-6. Key Vault, managed identities | REST | |
+| 7-10. Prepare, create, secret sync, identity | `az iot ops ...` | Azure CLI, a Device Registry namespace and a schema registry |
+
+Devices of the instance (list, create, endpoint, enable, disable, delete) are REST calls. **Edge removal** deletes the
+instance, disconnects Arc, and uninstalls k3s with its scheduled task. Your `~/.kube/config` is never touched.
+
+The Azure CLI is the one of Windows: nothing is installed or signed in inside WSL.
+
 The configuration root is `AZURE_IOT_SHIPYARD_CONFIG_PATH`, else `S:\`, else `%LOCALAPPDATA%\AzureIoTShipyard`. The typed values
 are in `app-settings.json` there; passwords are never saved.
 

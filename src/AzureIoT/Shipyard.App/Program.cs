@@ -1,6 +1,7 @@
 using DotNetAzureHarness.Modules.Network;
 using DotNetAzureHarness.Operations;
 using DotNetAzureHarness.UI;
+using Shipyard.Edge;
 using Shipyard.Module;
 using Microsoft.AspNetCore.Components.WebView.WindowsForms;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +24,7 @@ internal static class Program
             services.AddSingleton(new AzureConnector());
             // Modules are compiled in: add one line per module.
             services.AddSingleton<IHarnessModule>(new IotModule());
+            services.AddSingleton<IHarnessModule>(new EdgeModule());
             services.AddSingleton<IHarnessModule, NetworkModule>();
             using var provider = services.BuildServiceProvider();
 

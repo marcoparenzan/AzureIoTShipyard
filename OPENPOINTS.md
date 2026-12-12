@@ -63,3 +63,12 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 - Tried on Azure from the application (Azure CLI session, existing resources): project settings, S1, S2, S3, S4, S5, S99. The confirmation of S0 was shown and declined.
 - Not tried from the application: device code sign-in (the code is shown; no one completed it), S0, S6-S15, S98, S100, Save project settings (unit tests only).
 - The old desktop application, the console and the PowerShell procedures are still there and unchanged. Kubernetes, Arc, IoT Operations and IoT Hub device steps exist only there.
+
+## 2026-12-12: edge module (`Shipyard.Edge`), not run live
+
+- Covered by tests with a fake machine, cluster and Azure only. On the real machine: the app lists the module; `wsl --status` and the location of `az` were checked.
+- To verify live: `az connectedk8s connect` from Windows with the k3s kubeconfig (the old procedure ran it inside WSL); the device body (`location` is taken from the Device Registry namespace, OPC UA `endpointType` `Microsoft.OpcUa`); the api-versions of Key Vault, connected clusters and IoT Operations instances; the scheduled task created from XML.
+- `az iot ops secretsync enable` and `identity assign` were kept in the CLI without checking whether plain ARM calls would do.
+- Not carried over from the procedures: k9s and kubectl installation (WSL and Windows), the fixed tags of the Arc cluster, writing `~/.kube/config`.
+- As before, the secret sync identity gets Contributor on the Key Vault; check whether it needs a data role too.
+- **Missing**: the creation of the schema registry (with its storage account) and of a Device Registry namespace for IoT Operations. The old Azure IoT ADR procedure did it; step 8 needs both to exist.

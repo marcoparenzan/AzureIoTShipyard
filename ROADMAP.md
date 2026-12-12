@@ -260,3 +260,8 @@ Da collaudare sulla VM, in ordine:
 - `Shipyard.Module` and `Shipyard.App`: scenarios S0-S100 and the network module, no PowerShell.
 - Next: k3s (commands through `wsl.exe`, cluster calls with the `KubernetesClient` library), Azure Arc and IoT Operations (`az` only for connect, init and create); the resource views of the old application that are still useful.
 - Then: remove the old desktop, console and PowerShell procedures.
+
+## 2026-12-12: edge module
+
+- `Shipyard.Edge` replaces the Azure Kubernetes, Azure AIO and AIO device procedures. Not yet run against a real cluster.
+- Next: live run; then remove the old desktop, console and PowerShell procedures.

@@ -28,6 +28,10 @@
 - Procedura guidata `azure-network-foundation` per VNet, VPN site-to-site, VM Windows privata e Azure Bastion.
 - Naming centralizzato `<project-name>-<ruolo>-<region>`, selezione ambiente e profili IP dev/test/prod.
 
+## 2026-12-12: ciò che non è IoT va in DotNetAzureHarness
+
+Rete, VM e resource group non sono IoT: dal 12 dicembre 2026 sono operazioni C# REST in [DotNetAzureHarness.Rest](https://github.com/marcoparenzan/DotNetAzureHarness/blob/master/docs/REST.md) (notebook di esempio nella cartella `samples` di quel repository) e le procedure `azure-resource-group`, `azure-network-foundation` e `azure-vm` non sono più in Shipyard. Nella stessa giornata si sono spostati la PKI generica e le operazioni ARM generiche. La procedura `azure-kubernetes` resta: non è AKS, prepara l'host k3s di AIO.
+
 ## Reference project: REST library and scenarios (plan of 2026-12-11, state on 2026-12-12)
 
 Shipyard is the reference project: a C# library that calls Azure only through REST, with scenarios ported from WPC2026, a console command, a desktop page and JupyterSharp samples. Plan: [docs/PLAN.md](docs/PLAN.md). What is not verified is in [OPENPOINTS.md](OPENPOINTS.md).

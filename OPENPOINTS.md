@@ -50,3 +50,10 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 - **Build output**: the new `src/AzureIoT/*` projects build into `D:\Dev\BuildArtifacts\AzureIoTShipyard\`. The older projects (Console, Desktop, Desktop.Core, tests) still build into `bin/obj` inside the repository; moving them is a separate change, because Desktop copies `procedures/` next to its executable.
 - **Tooling**: `dotnet sln add` fails with `.slnx` for these projects ("Solution folder 'AzureIoT' already contains a project…") and does not save; `src/AzureIoTShipyard.slnx` was edited by hand.
 - **Restore warnings `NU1900`** on the Desktop projects on 2026-12-11: `api.nuget.org` was not resolvable at that moment (vulnerability check only, the build succeeded).
+
+## 2026-12-12: procedure di rete e VM rimosse
+
+- Il desktop non crea più reti né VM: in DotNetAzureHarness ci sono libreria e notebook, non un'interfaccia.
+- `DotNetAzureHarness.Rest` non compone i nomi: la convenzione `<progetto><ruolo><ambiente><region>` resta in `ResourceNaming` solo per le risorse IoT.
+- L'esplora risorse del desktop continua a mostrare VNet, subnet e VM esistenti.
+- Dopo lo spostamento in DotNetAzureHarness (`0.1.0-net11-preview.2`) dei notebook in `samples` è stata rieseguita solo la prima cella; l'esecuzione completa contro Azure è precedente.

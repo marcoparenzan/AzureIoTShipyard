@@ -98,20 +98,7 @@ public partial class Workspace
         if (item.Operations.Count > 0) { operationId = item.Operations[0].Id; selected = OperationSteps(item, operationId); }
         else { operationId = ""; selected = item.Steps.Where(s => !s.Optional && !s.Destructive).Select(s => s.Id).ToHashSet(StringComparer.OrdinalIgnoreCase); }
         validation.Clear(); modules.Clear(); noEnvironment.Clear(); noRegion.Clear(); withHash.Clear();
-        // A short name (the computer name) cannot carry environment and region: those flags start off for it.
-        foreach (var p in item.Parameters.Where(p => ResourceNaming.RuleFor(item.Id, p.Id)?.ShortByDefault == true)) { noEnvironment.Add(p.Id); noRegion.Add(p.Id); }
-        blockPicked = Value(BlockId).Length > 0 && Value(BlockId) != "auto" && Value(BlockId) != EnvironmentBlock;
-        SyncBlock(); MarkClean();
-    }
-    // The third octet of the VNet (/21 block) follows the environment of the project: dev 0, test 8, prod 16, stage 24. Once the user picks a block it stays.
-    // "none" and custom have no block of their own: they stay on auto and the user chooses.
-    const string BlockId = "addressBlock";
-    bool blockPicked;
-    string? EnvironmentBlock => ProjectEnvironment switch { "dev" => "0", "test" => "8", "prod" => "16", "stage" => "24", _ => null };
-    void SyncBlock()
-    {
-        if (procedure?.Parameters.Any(p => p.Id == BlockId) != true || blockPicked) return;
-        values[BlockId] = EnvironmentBlock ?? "auto";
+        MarkClean();
     }
     void Choose(ProcedureManifest item)
     {
@@ -151,7 +138,6 @@ public partial class Workspace
         if (Locked) return;
         var next = value ?? "";
         var old = Value(id);
-        if (id == BlockId) blockPicked = true;
         values[id] = next;
         validation.Remove(id);
         if (string.Equals(old.Trim(), next.Trim(), StringComparison.OrdinalIgnoreCase) || procedure is null) return;
@@ -265,7 +251,7 @@ public partial class Workspace
             if (!string.Equals(next.Tenant, projectContext.Tenant, StringComparison.OrdinalIgnoreCase)) next = next with { Subscription = "", SubscriptionName = "" };
             Service.SetProjectContext(next); projectContext = Service.ProjectContext;
             if (!string.Equals(next.Subscription, previousSubscription, StringComparison.OrdinalIgnoreCase)) { overview = []; overviewLoaded = false; }
-            SyncBlock(); if (procedure?.Parameters.Any(p => p.Id == BlockId) == true) baseline[BlockId] = Value(BlockId);
+
             foreach (var (id, value) in new[] { ("tenantId", projectContext.Tenant), ("subscriptionId", projectContext.Subscription), ("environment", ProjectEnvironment), ("environmentKey", projectContext.EnvironmentKey) })
             {
                 if (id is "tenantId" or "subscriptionId" || procedure?.Parameters.Any(p => p.Id == id) == true) { SetValue(id, value); baseline[id] = value; }
@@ -377,8 +363,6 @@ void CreateProject()
         Value("region").Length > 0 ? Value("region") : projectRegion, Value("subscriptionId"), "", EnvironmentToken, modules.TryGetValue(p.Id, out var module) ? module : null,
         UseEnvironment: !noEnvironment.Contains(p.Id), UseRegion: !noRegion.Contains(p.Id), UseHash: withHash.Contains(p.Id),
         Code: ResourceNaming.RuleFor(procedure?.Id ?? "", p.Id)?.CodeParameter is { } codeParameter ? Value(codeParameter) : "");
-    // A short name (the computer name) has no environment, region or hash switches: it is project + code, corrected by hand if needed.
-    bool IsShortName(ProcedureParameter p) => procedure is not null && ResourceNaming.RuleFor(procedure.Id, p.Id)?.ShortByDefault == true;
     static void Flip(HashSet<string> set, string id, bool present) { if (present) set.Add(id); else set.Remove(id); }
     void SetUseEnvironment(ProcedureParameter p, bool use) { if (!Locked) Flip(noEnvironment, p.Id, !use); }
     void SetUseRegion(ProcedureParameter p, bool use) { if (!Locked) Flip(noRegion, p.Id, !use); }
@@ -386,16 +370,7 @@ void CreateProject()
     bool IsNamed(ProcedureParameter p) => procedure is not null && !p.Secret && p.Choices.Count == 0 && (p.Browse is null || p.Browse == "azureResourceGroup") && ResourceNaming.HasRule(procedure.Id, p.Id);
     string? Preview(ProcedureParameter p) => IsNamed(p) ? ResourceNaming.Suggest(procedure!.Id, p.Id, BuildNamingContext(p)) : null;
     // Hint shown in an empty field: the composed name, the project region (an empty region field inherits it), the manifest default, or "opzionale".
-    // The subnet name proposed for the chosen space: aks / services / dns, or the VM name for a spare.
-    string? SubnetNameProposal(ProcedureParameter p)
-    {
-        if (p.Id != "vmSubnetName") return null;
-        var choice = Value("vmSubnet").Length > 0 ? Value("vmSubnet") : "services";
-        if (!choice.StartsWith("spare", StringComparison.OrdinalIgnoreCase)) return choice;
-        var vm = Parameters.FirstOrDefault(x => x.Id == "vmName");
-        return vm is null ? "nome della VM" : Value(vm.Id).Length > 0 ? Value(vm.Id) : Preview(vm) ?? "nome della VM";
-    }
-    string Hint(ProcedureParameter p) => SubnetNameProposal(p) ?? Preview(p) ?? (p.Id == "region" && projectRegion.Length > 0 ? projectRegion : p.Default is { Length: > 0 } d ? d : !p.Required ? "opzionale" : "");
+    string Hint(ProcedureParameter p) => Preview(p) ?? (p.Id == "region" && projectRegion.Length > 0 ? projectRegion : p.Default is { Length: > 0 } d ? d : !p.Required ? "opzionale" : "");
     // Resource groups never carry a module: the field and the collision advice ("add a module") do not apply to them.
     bool ModuleAllowed(ProcedureParameter p) => procedure is not null && ResourceNaming.RuleFor(procedure.Id, p.Id)?.AllowModule == true;
     string ModuleOf(ProcedureParameter p) => ResourceNaming.EffectiveModule(ResourceNaming.RuleFor(procedure!.Id, p.Id)!, BuildNamingContext(p));
@@ -405,10 +380,10 @@ void CreateProject()
         if (Locked || procedure is null) return;
         var rule = ResourceNaming.RuleFor(procedure.Id, p.Id)!;
         if (!use) modules[p.Id] = "";
-        else if (rule.ModuleByDefault && !rule.CodeReplacesModule) modules.Remove(p.Id);
+        else if (rule.ModuleByDefault) modules.Remove(p.Id);
         else modules[p.Id] = rule.Role;
     }
-    // Optional names that have a naming rule (VNet, gateway, NIC, VM...) live in their own section; required names and resource groups stay in the main list.
+    // Optional names that have a naming rule (CAs, identities...) live in their own section; required names and resource groups stay in the main list.
     bool namesOpen = true;
     IEnumerable<ProcedureParameter> FormParameters => Parameters.Where(p => !IsProjectContext(p));
     bool IsNameOption(ProcedureParameter p) => procedure is not null && !p.Required && !p.Secret && p.Choices.Count == 0 && p.Browse is null && ResourceNaming.HasRule(procedure.Id, p.Id);
@@ -426,7 +401,7 @@ void CreateProject()
         ["azureAdrSchemaRegistry"] = "Microsoft.DeviceRegistry/schemaRegistries",
         ["azureVirtualNetwork"] = "Microsoft.Network/virtualNetworks", ["azureVirtualMachine"] = "Microsoft.Compute/virtualMachines"
     };
-    // The code (vnetCode, vmCode) typed in the form for this parameter's VNet or VM; empty when the rule has none.
+    // The code (aioCode) typed in the form for this parameter; empty when the rule has none.
     string CodeOf(ProcedureParameter p) => procedure is not null && ResourceNaming.RuleFor(procedure.Id, p.Id)?.CodeParameter is { } cp ? Value(cp).Trim() : "";
     static TaggedItem ToTagged(ResourceChoice c)
     {

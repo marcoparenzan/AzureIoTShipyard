@@ -208,17 +208,14 @@ Il manifest `procedure.json` di ciascuna procedura e' la tabella autorevole fra 
 
 La sidebar mostra le procedure in questo ordine. Ogni procedura espone operazioni alternative (se ne sceglie una); login e registrazione dei provider sono automatici.
 
-1. `azure-resource-group` per i resource group del progetto (se ne possono usare più d'uno).
-2. `azure-iot-adr` per il namespace ADR.
-3. `azure-iot-hub` per lo IoT Hub, in una di tre modalità (solo Hub, Hub + DPS classico, Hub + DPS + ADR), ognuna con i propri certificati.
-4. `azure-iot-hub-device` per i device, sempre con certificati.
-5. `azure-network-foundation` per VNet, VPN e Bastion.
-7. `azure-vm` per la VM Windows privata.
-8. `azure-kubernetes` per il cluster k3s su WSL collegato ad Arc.
-9. `azure-aio` per risorse di supporto e istanza AIO (pacchetto `azure-aio-windows` sulla VM target).
-10. `azure-aio-device` per le entita' AIO.
+1. `azure-iot-adr` per il namespace ADR.
+2. `azure-iot-hub` per lo IoT Hub, in una di tre modalità (solo Hub, Hub + DPS classico, Hub + DPS + ADR), ognuna con i propri certificati.
+3. `azure-iot-hub-device` per i device, sempre con certificati.
+4. `azure-kubernetes` per il cluster k3s su WSL collegato ad Arc.
+5. `azure-aio` per risorse di supporto e istanza AIO (pacchetto `azure-aio-windows` sulla VM target).
+6. `azure-aio-device` per le entita' AIO.
 
-La procedura di rete calcola i nomi con `<project-name>-<ruolo>-<region>` e richiede sempre ambiente e regione. I profili CIDR recuperati coprono dev, test e prod; stage e custom richiedono CIDR espliciti. Password VM e pre-shared key VPN vengono richieste come segreti e non sono salvate.
+Rete, VM e resource group non sono IoT: dal 12 dicembre 2026 sono operazioni C# REST in [DotNetAzureHarness.Rest](https://github.com/marcoparenzan/DotNetAzureHarness/blob/master/docs/REST.md) (notebook di esempio nella cartella `samples` di quel repository) e le procedure `azure-resource-group`, `azure-network-foundation` e `azure-vm` non sono più in Shipyard.
 
 ## Pacchetto AIO Windows
 

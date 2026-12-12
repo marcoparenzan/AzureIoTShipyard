@@ -15,8 +15,6 @@ Tutto minuscolo, solo lettere e cifre, **senza separatori**, come uno Storage Ac
 | Namespace ADR | `adr` | `demohubadrdevuks` |
 | Resource group (qualsiasi) | **mai**: né di default né a mano | `demohubdevuks` |
 | Root CA / Issuing CA / policy | `rca` / `ica` / `cp` | `demohubrcadevuks` … |
-| Virtual network | `vnet` | `demohubvnetdevuks` |
-| IP pubblico Bastion | `bastionpip` | `demohubbastionpipdevuks` |
 
 - **progetto**: il progetto aperto. Non è un parametro delle procedure.
 - **modulo**: è il ruolo della risorsa (`adr`, `vnet`, `hub`, `vm`…) ed è **acceso di default per ogni nome**, così i nomi sono riconoscibili e non collidono fra risorse dello stesso progetto. Si può spegnere (campo vuoto) o cambiare per ogni nome. **Eccezione: i resource group**, che non hanno mai il modulo: nel form non compare il campo e non c'è l'avviso di collisione, perché riusare un resource group esistente è normale.
@@ -25,7 +23,7 @@ Tutto minuscolo, solo lettere e cifre, **senza separatori**, come uno Storage Ac
 - **nn**: indice opzionale per più istanze dello stesso ruolo.
 - **interruttori per nome** (nel form, accanto al modulo): **Ambiente** e **Region** sono normalmente accesi, **Hash** normalmente spento. L'hash sono 4 caratteri esadecimali stabili (subscription, progetto, ruolo) e serve ai nomi che devono essere unici in tutto Azure (IoT Hub, DPS, Storage, Key Vault); vale per qualsiasi nome, resource group compresi. Gli interruttori valgono finché la procedura resta aperta e non vengono salvati.
 
-Regole per tipo: Storage Account e schema registry massimo 24 caratteri, Key Vault massimo 24 e inizia con una lettera, IoT Hub massimo 50, DPS massimo 64, nome computer della VM Windows massimo 15. Il progetto viene troncato prima di modulo, ambiente e region; la region cede per prima. Con il modulo acceso il nome computer della VM (15 caratteri) perde la region: `thethingshvmdev`.
+Regole per tipo: Storage Account e schema registry massimo 24 caratteri, Key Vault massimo 24 e inizia con una lettera, IoT Hub massimo 50, DPS massimo 64.
 
 ## Nel form: modulo, anteprima, sovrascrittura
 
@@ -51,10 +49,6 @@ Gli script ricevono il nome già composto e non lo ricalcolano. Per le esecuzion
 
 Assunzione da verificare su Azure: il nome dello schema registry è trattato come 3-24 caratteri alfanumerici minuscoli.
 
-### VM
-
-Il nome della **VM Windows** è anche il nome computer: massimo 15 caratteri. Il nome proposto cede prima la region e poi accorcia il progetto (mai sotto 8 caratteri finché possibile). Il fallback dello script (`thethingshub-vm-uksouth`, 23 caratteri) lo supera, quindi lo step della VM si ferma con un messaggio chiaro invece di fallire in `az vm create`.
-
 ## Composizione nel Core
 
 I nomi si compongono in un solo punto, `ResourceNaming` (Desktop.Core), che contiene anche le regole per tipo (`ModuleByDefault`, `AllowModule`, lunghezza).
@@ -75,17 +69,7 @@ Il form usa i tag per **dedurre** i campi: «Deduci dai tag» (intestazione di �
 
 Limiti: le risorse create prima di questa convenzione non hanno i tag completi.
 
-## Codice di VNet e di VM (secondo livello)
+## Codice (secondo livello)
 
-Ogni VNet del progetto ha il suo resource group, e ogni VM ha il suo. Il **codice** (`vnetCode`, `vmCode`) è il secondo livello del progetto, come la rete locale sotto un sito: entra nel nome subito dopo il progetto, `<progetto><codice><ambiente><region>`.
-
-| Risorsa | Codice | Esempio (progetto `thing26`, codice `hub` / `web01`) |
-|---|---|---|
-| Resource group della VNet | `vnetCode` | `thing26hubdevuks` |
-| VNet, VPN, gateway, Bastion | `vnetCode` + ruolo | `thing26hubvnetdevuks`, `thing26hubbastiondevuks` |
-| Resource group della VM | `vmCode` | `thing26web01devuks` |
-| VM (risorsa Azure, fino a 64 caratteri) | `vmCode`, senza ruolo | `thing26web01devuks` |
-| Nome computer (corto, 15 caratteri per Windows) | `vmCode`, senza ruolo | `thing26web01dev` |
-| NIC | `vmCode` + ruolo | `thing26web01nicdevuks` |
-
-Il nome della VM è quello completo; il nome computer è la sua forma corta: progetto + codice, senza ambiente e region (`thing26devices`; i flag si possono riattivare) e, se ancora oltre i 15 caratteri, il progetto cede per primo. Si correggono a mano entrambi. Il resource group non porta mai il ruolo, ma porta il codice: il codice dice *quale* VNet o VM, non *che cosa* è. Il codice della VNet predefinito è `vnet` (un codice uguale al ruolo non viene ripetuto: `thing26vnetdevuks`). Svuotato, i nomi restano quelli di prima (un solo resource group di rete). I tag aggiungono `addressSpace=<CIDR>` alla VNet, `vnet=<nome VNet>` e `subnet=<services|spare-…>` alla VM, e `code=<codice>` (con `module=vnet` o `module=vm` sulle risorse); il resource group ha solo `code`. «Deduci dai tag» legge `code`: con un codice nel campo trova il resource group (o la risorsa) con quel tag; senza codice, se ce n'è più d'uno, non sceglie. Lo stesso schema vale per i private endpoint futuri: il codice del servizio a cui puntano.
+Il deployment AIO ha il suo resource group: il **codice** `aioCode` («aio» per default) è il secondo livello del progetto e
+Azure Kubernetes e Azure AIO propongono da esso lo stesso nome (`thing26aiodevuks`).

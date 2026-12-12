@@ -29,10 +29,9 @@ Azure IoT Shipyard e' una console .NET/Spectre.Console in stile Norton Commander
 | `azure-aio` | Azure AIO | Installazione guidata AIO sul nodo target Windows/WSL |
 | `azure-iot-hub-device` | Azure IoT Hub Device | Device con certificato: il flusso (ADR, DPS classico, solo Hub) dipende dalla modalità dell'Hub |
 | `azure-aio-device` | Azure AIO Device | Login, device namespaced AIO ed endpoint inbound OPC UA |
-| `azure-resource-group` | Azure Resource Group | Resource group del progetto: crea (o riusa), mostra, elenca, elimina |
-| `azure-network-foundation` | Azure Network | VNet, subnet, VPN site-to-site e Azure Bastion |
-| `azure-vm` | Azure VM | VM Windows privata nella subnet services della VNet |
 | `azure-kubernetes` | Azure Kubernetes | Cluster k3s su WSL collegato ad Azure Arc |
+
+Rete, VM e resource group non sono IoT: dal 12 dicembre 2026 sono operazioni C# REST in [DotNetAzureHarness.Rest](https://github.com/marcoparenzan/DotNetAzureHarness/blob/master/docs/REST.md) (notebook di esempio nella cartella `samples` di quel repository) e le procedure `azure-resource-group`, `azure-network-foundation` e `azure-vm` non sono più in Shipyard.
 
 ADR e IoT Hub sono procedure separate: `azure-iot-adr` non crea Hub/DPS; `azure-iot-hub` usa un namespace ADR gia' esistente. Il flusso integrato ADR + IoT Hub e' in public preview e la selezione guidata limita le regioni a Australia East, Japan East, Central US e UK South.
 

@@ -6,21 +6,19 @@ namespace AzureIoTShipyard.Desktop.Core;
 
 /// <summary>
 /// Inputs of a name composition. Environment, region and index are optional tokens: when empty they are omitted. Module: null = the rule default, "" = none, text = that module.
-/// Code: second level of a project (one VNet, one VM): it follows the project name and is shared by the resource group and the resources of that VNet or VM.
+/// Code: second level of a project (the AIO deployment): it follows the project name.
 /// Flags: UseEnvironment and UseRegion (normally on) and UseHash (normally off) switch the token for this one name; the full information always lives in the resource tags.
 /// </summary>
 public sealed record NamingContext(string Project, string Region = "", string SubscriptionId = "", string Index = "", string Environment = "", string? Module = null, bool UseEnvironment = true, bool UseRegion = true, bool UseHash = false, string Code = "");
 
 /// <summary>Naming rule of one resource type.</summary>
-/// <param name="Role">Default module token of the type, for example "hub" or "vnet".</param>
+/// <param name="Role">Default module token of the type, for example "hub" or "adr".</param>
 /// <param name="Compact">The type allows no hyphens (Storage Account, schema registry): only affects validation, composed names never contain separators.</param>
 /// <param name="StartsWithLetter">Key Vault: the name must start with a letter.</param>
 /// <param name="AllowModule">False for resource groups: their name never carries a module (the role of the resources they contain), not even when typed.</param>
-/// <param name="CodeParameter">Id of the form parameter that holds the code (vnetCode, vmCode) of the VNet or VM this name belongs to; null = the name has no code.</param>
-/// <param name="ShortByDefault">A short name (the Windows computer name) starts without environment and region: the form turns those two flags off, the user can turn them on.</param>
-/// <param name="CodeReplacesModule">With a code the name is identified by it and the default module is dropped (the user can still add one): the VM name has 15 characters.</param>
+/// <param name="CodeParameter">Id of the form parameter that holds the code (aioCode) this name belongs to; null = the name has no code.</param>
 /// <param name="ModuleByDefault">Several resources of this type live in one project or scope (CAs, identities...; never resource groups, whose name must not carry the suffix of the resources they hold): the module is part of the name unless the user turns it off.</param>
-public sealed record NamingRule(string Role, int MinLength = 3, int MaxLength = 63, bool Compact = false, bool StartsWithLetter = false, bool ModuleByDefault = true, bool AllowModule = true, string? CodeParameter = null, bool CodeReplacesModule = false, bool ShortByDefault = false);
+public sealed record NamingRule(string Role, int MinLength = 3, int MaxLength = 63, bool Compact = false, bool StartsWithLetter = false, bool ModuleByDefault = true, bool AllowModule = true, string? CodeParameter = null);
 
 /// <summary>
 /// Single place where resource names are composed: <c>{project}[{module}][{env}][{region}][{nn}][{hash}]</c>, lowercase, no separators (like a storage account).
@@ -35,13 +33,10 @@ public static class ResourceNaming
         // Resource groups hold several kinds of resources: the proposed name never carries a resource role (hub, adr, aio...). The user can still add a module.
         ["azure-iot-adr:resourceGroup"] = new("adr", AllowModule: false),
         ["azure-iot-hub:resourceGroup"] = new("hub", AllowModule: false),
-        // The AIO resource group is dedicated (cluster Arc and AIO instance): its code (aioCode, "aio" by default) names it, like vnetCode and vmCode.
+        // The AIO resource group is dedicated (cluster Arc and AIO instance): its code (aioCode, "aio" by default) names it, 
         ["azure-aio:resourceGroup"] = new("aio", AllowModule: false, CodeParameter: "aioCode"),
         ["azure-kubernetes:resourceGroup"] = new("aio", AllowModule: false, CodeParameter: "aioCode"),
-        ["azure-resource-group:resourceGroup"] = new("rg", AllowModule: false),
         ["adrResourceGroup"] = new("adr", AllowModule: false),
-        ["networkResourceGroup"] = new("network", AllowModule: false, CodeParameter: "vnetCode"),
-        ["computeResourceGroup"] = new("compute", AllowModule: false, CodeParameter: "vmCode"),
         ["hubName"] = new("hub", 3, 50),
         ["dpsName"] = new("dps", 3, 64),
         ["namespaceName"] = new("adr"),
@@ -58,20 +53,6 @@ public static class ResourceNaming
         ["opsIdentity"] = new("ops", 3, 128),
         ["schemaRegistry"] = new("sr", 3, 24, Compact: true),
         ["customLocation"] = new("cl"),
-        // Rete e VM. La VM Windows ha il nome computer limitato a 15 caratteri.
-        ["vnetName"] = new("vnet", 2, 64, CodeParameter: "vnetCode"),
-        ["vpnPublicIpName"] = new("vpnpip", 1, 80, CodeParameter: "vnetCode"),
-        ["vpnGatewayName"] = new("vpngw", 1, 80, CodeParameter: "vnetCode"),
-        ["localGatewayName"] = new("localgw", 1, 80, CodeParameter: "vnetCode"),
-        ["vpnConnectionName"] = new("vpnconn", 1, 80, CodeParameter: "vnetCode"),
-        ["bastionName"] = new("bastion", 1, 80, CodeParameter: "vnetCode"),
-        ["bastionPublicIpName"] = new("bastionpip", 1, 80, CodeParameter: "vnetCode"),
-        ["nicName"] = new("nic", 1, 80, CodeParameter: "vmCode"),
-        ["publicIpName"] = new("pip", 1, 80, CodeParameter: "vmCode"),
-        // The VM resource name is the complete one (up to 64 characters); the Windows computer name is its short form (15 characters), composed
-        // the same way and only shortened when needed. With a code the VM is identified by it (web01 -> thing26web01dev): the role suffix is dropped.
-        ["vmName"] = new("vm", 1, 64, CodeParameter: "vmCode", CodeReplacesModule: true),
-        ["computerName"] = new("vm", 1, 15, CodeParameter: "vmCode", CodeReplacesModule: true, ShortByDefault: true),
         ["instanceName"] = new("aio"),
     };
 
@@ -90,7 +71,7 @@ public static class ResourceNaming
 
     /// <summary>The module that will be used for this rule and context: the explicit one, the rule default, or empty.</summary>
     public static string EffectiveModule(NamingRule rule, NamingContext context)
-        => rule.AllowModule ? Part(context.Module ?? (rule.ModuleByDefault && !(rule.CodeReplacesModule && Part(context.Code).Length > 0) ? rule.Role : "")) : "";
+        => rule.AllowModule ? Part(context.Module ?? (rule.ModuleByDefault ? rule.Role : "")) : "";
 
     public static string? Compose(NamingRule rule, NamingContext context)
     {
@@ -98,13 +79,11 @@ public static class ResourceNaming
         if (project.Length == 0) return null;
         if (rule.StartsWithLetter && !char.IsAsciiLetter(project[0])) project = "p" + project;
         var module = EffectiveModule(rule, context);
-        if (module.Length > 0 && module == Part(rule.CodeParameter is null ? "" : context.Code)) module = ""; // code equal to the role (vnet): not repeated
+        if (module.Length > 0 && module == Part(rule.CodeParameter is null ? "" : context.Code)) module = ""; // code equal to the role: not repeated
         var environment = context.UseEnvironment ? Part(context.Environment) : "";
         var region = context.UseRegion ? RegionCode(context.Region) : "";
         var index = Part(context.Index);
         var code = rule.CodeParameter is null ? "" : Part(context.Code);
-        // The default VNet code means "the project's own VNet": VPN, gateways and Bastion live inside it and do not repeat it (the group and the VNet itself keep it).
-        if (code == DefaultVNetCode && rule.AllowModule && rule.Role != DefaultVNetCode) code = "";
         // Off by default: a short stable hash of subscription, project and role, for names that must be unique across Azure (IoT Hub, DPS, Storage, Key Vault).
         var hash = context.UseHash ? Hash(context.SubscriptionId, project, rule.Role) : "";
 
@@ -166,7 +145,6 @@ public static class ResourceNaming
     }
 
     private const int MinReadableProject = 8;
-    private const string DefaultVNetCode = "vnet";
 
     // Lowercase letters and digits only: "UK South" -> "uksouth", "Demo Hub" -> "demohub".
     private static string Part(string? value) => Regex.Replace((value ?? "").Trim().ToLowerInvariant(), "[^a-z0-9]+", "");

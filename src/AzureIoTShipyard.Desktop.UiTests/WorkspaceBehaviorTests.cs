@@ -247,13 +247,14 @@ public sealed class WorkspaceBehaviorTests : TestContext
     }
 
     [Fact]
-    public void DeduceFindsTheResourceGroupOfTheVNetFromItsCodeTag()
+    public void DeduceFindsTheAioResourceGroupFromItsCodeTag()
     {
         const string groupType = "Microsoft.Resources/resourceGroups";
+        service.Initial.Remove("resourceGroup");
+        service.UseProcedureId("azure-aio"); // the rule with a code is that of the AIO resource group
         var procedure = service.Catalog[0];
-        procedure.Parameters.Add(new ProcedureParameter { Id = "vnetCode", Label = "Codice VNet", EnvironmentVariable = "VNETCODE", Required = false });
-        procedure.Parameters.Add(new ProcedureParameter { Id = "networkResourceGroup", Label = "Resource group VNet", EnvironmentVariable = "NETRG", Browse = "azureResourceGroup", Required = false });
-        procedure.Steps[0].Parameters.AddRange(["vnetCode", "networkResourceGroup"]);
+        procedure.Parameters.Add(new ProcedureParameter { Id = "aioCode", Label = "Codice AIO", EnvironmentVariable = "AIOCODE", Required = false });
+        procedure.Steps[0].Parameters.Add("aioCode");
         service.BrowseResult =
         [
             new("thing26hubdevuks", "/subscriptions/s/resourceGroups/thing26hubdevuks", $"{groupType} · westeurope ·  · dev · westeurope · hub"),
@@ -261,14 +262,14 @@ public sealed class WorkspaceBehaviorTests : TestContext
         ];
         var view = Render();
         // With a code the group with that code tag is the candidate...
-        Field(view, "Codice VNet").Change("lab");
+        Field(view, "Codice AIO").Change("lab");
         Button(view, "Deduci dai tag").Click();
-        view.WaitForAssertion(() => Assert.Equal("thing26labdevuks", Value(view, "Resource group VNet")));
+        view.WaitForAssertion(() => Assert.Equal("thing26labdevuks", Value(view, "Resource group")));
         // ...and without a code both groups qualify, so nothing is guessed.
-        Field(view, "Resource group VNet").Change("");
-        Field(view, "Codice VNet").Change("");
+        Field(view, "Resource group").Change("");
+        Field(view, "Codice AIO").Change("");
         Button(view, "Deduci dai tag").Click();
-        view.WaitForAssertion(() => Assert.Equal("", Value(view, "Resource group VNet")));
+        view.WaitForAssertion(() => Assert.Equal("", Value(view, "Resource group")));
     }
 
     [Fact]
@@ -301,29 +302,6 @@ public sealed class WorkspaceBehaviorTests : TestContext
     }
 
     [Fact]
-    public void TheShortComputerNameStartsWithoutEnvironmentAndRegion()
-    {
-        var procedure = service.Catalog[0];
-        procedure.Parameters.Add(new ProcedureParameter { Id = "vmCode", Label = "Codice VM", EnvironmentVariable = "VMCODE", Required = false });
-        procedure.Parameters.Add(new ProcedureParameter { Id = "vmName", Label = "Nome VM", EnvironmentVariable = "VMNAME", Required = false });
-        procedure.Parameters.Add(new ProcedureParameter { Id = "computerName", Label = "Nome computer", EnvironmentVariable = "CNAME", Required = false });
-        procedure.Steps[0].Parameters.AddRange(["vmCode", "vmName", "computerName"]);
-        var view = Render();
-        Field(view, "Codice VM").Change("devices");
-        // The complete VM name keeps environment and region; the short one is project + code, at most 15 characters, and has no switches.
-        var shortName = view.Find("[aria-label=\"Nome computer\"]").GetAttribute("placeholder")!;
-        var fullName = view.Find("[aria-label=\"Nome VM\"]").GetAttribute("placeholder")!;
-        Assert.True(shortName.Length <= 15, shortName);
-        Assert.Equal("testprojdevices", shortName); // the project gives way, no environment, no region
-        Assert.True(fullName.EndsWith("devicesdev" + "uks", StringComparison.OrdinalIgnoreCase) || fullName.Contains("devices"), fullName);
-        Assert.NotEqual(fullName, shortName);
-        Assert.Empty(view.FindAll("[aria-label=\"Ambiente nel nome di Nome computer\"]"));
-        Assert.Empty(view.FindAll("[aria-label=\"Region nel nome di Nome computer\"]"));
-        Assert.Empty(view.FindAll("[aria-label=\"Hash nel nome di Nome computer\"]"));
-        Assert.NotEmpty(view.FindAll("[aria-label=\"Ambiente nel nome di Nome VM\"]"));
-    }
-
-    [Fact]
     public void TheWslDistributionIsPickedFromTheListWithoutAnAzureResourceGroupFilter()
     {
         var procedure = service.Catalog[0];
@@ -339,46 +317,6 @@ public sealed class WorkspaceBehaviorTests : TestContext
         Assert.DoesNotContain("Cerca in tutti i resource group", view.Markup); // a local list, not a resource of a group
         view.FindAll("article button").Single(b => b.TextContent.Contains("Ubuntu-24.04")).Click();
         Assert.Equal("Ubuntu-24.04", Value(view, "Distribuzione WSL"));
-    }
-
-    [Fact]
-    public void TheSubnetNameIsProposedFromTheChosenSpace()
-    {
-        var procedure = service.Catalog[0];
-        procedure.Parameters.Add(new ProcedureParameter { Id = "vmSubnet", Label = "Subnet della VM", EnvironmentVariable = "VMSUBNET", Choices = ["services", "aks", "dns", "spare-5.0/24"], Default = "services" });
-        procedure.Parameters.Add(new ProcedureParameter { Id = "vmSubnetName", Label = "Nome della subnet", EnvironmentVariable = "VMSUBNETNAME", Required = false });
-        procedure.Parameters.Add(new ProcedureParameter { Id = "vmName", Label = "Nome VM", EnvironmentVariable = "VMNAME", Required = false });
-        procedure.Steps[0].Parameters.AddRange(["vmSubnet", "vmSubnetName", "vmName"]);
-        var view = Render();
-        string Placeholder() => view.Find("[aria-label=\"Nome della subnet\"]").GetAttribute("placeholder")!;
-        Assert.Equal("services", Placeholder());
-        Field(view, "Subnet della VM").Change("aks");
-        Assert.Equal("aks", Placeholder());
-        // A spare takes the name of the VM (the composed one while the field is empty).
-        Field(view, "Subnet della VM").Change("spare-5.0/24");
-        Field(view, "Nome VM").Change("web01");
-        Assert.Equal("web01", Placeholder());
-    }
-
-    [Fact]
-    public void TheVNetBlockFollowsTheEnvironmentUntilTheUserPicksOne()
-    {
-        var procedure = service.Catalog[0];
-        procedure.Parameters.Add(new ProcedureParameter { Id = "addressBlock", Label = "Blocco /21", EnvironmentVariable = "BLOCK", Choices = ["auto", "0", "8", "16", "24"], Default = "auto" });
-        procedure.Steps[0].Parameters.Add("addressBlock");
-        var view = Render();
-        OpenContext(view);
-        Assert.Equal("0", Value(view, "Blocco /21")); // dev
-        Field(view, "Ambiente del progetto").Change("prod");
-        Assert.Equal("16", Value(view, "Blocco /21"));
-        Field(view, "Ambiente del progetto").Change("stage");
-        Assert.Equal("24", Value(view, "Blocco /21"));
-        Field(view, "Ambiente del progetto").Change("none"); // no block of its own: the user chooses
-        Assert.Equal("auto", Value(view, "Blocco /21"));
-        // A block picked by hand is kept when the environment changes.
-        Field(view, "Blocco /21").Change("8");
-        Field(view, "Ambiente del progetto").Change("prod");
-        Assert.Equal("8", Value(view, "Blocco /21"));
     }
 
     [Fact]
@@ -427,16 +365,16 @@ public sealed class WorkspaceBehaviorTests : TestContext
     public void EnvironmentNoneRemovesTheTokenFromNamesAndIsPassedToScripts()
     {
         var procedure = service.Catalog[0];
-        procedure.Parameters.Add(new ProcedureParameter { Id = "vnetName", Label = "Nome VNet", EnvironmentVariable = "VNETNAME", Required = false });
-        procedure.Steps[0].Parameters.Add("vnetName");
+        procedure.Parameters.Add(new ProcedureParameter { Id = "namespaceName", Label = "Namespace ADR", EnvironmentVariable = "ADRNS", Required = false });
+        procedure.Steps[0].Parameters.Add("namespaceName");
         var view = Render();
-        Assert.Contains("testprojectvnetdevweu", view.Markup);
+        Assert.Contains("testprojectadrdevweu", view.Markup);
         OpenContext(view);
         Assert.Contains(Field(view, "Ambiente del progetto").QuerySelectorAll("option"), o => o.GetAttribute("value") == "none" && o.TextContent == "nessuno");
         Field(view, "Ambiente del progetto").Change("none");
         Assert.Equal("none", service.ProjectContext.Environment);
-        Assert.Contains("testprojectvnetweu", view.Markup); // <project><module><region>: no environment token
-        Assert.DoesNotContain("testprojectvnetdevweu", view.Markup);
+        Assert.Contains("testprojectadrweu", view.Markup); // <project><module><region>: no environment token
+        Assert.DoesNotContain("testprojectadrdevweu", view.Markup);
         Assert.Contains("nessuno", view.Find("[aria-label='Contesto Azure del progetto']").TextContent);
     }
 
@@ -498,27 +436,27 @@ public sealed class WorkspaceBehaviorTests : TestContext
     [Fact]
     public void OptionalResourceNamesLiveInACollapsibleSectionAndRequiredOnesStayInTheForm()
     {
-        // An optional name with a naming rule (like the network resources) goes to the section; "Hub" is required and stays out of it.
+        // An optional name with a naming rule (like the CA names) goes to the section; "Hub" is required and stays out of it.
         var procedure = service.Catalog[0];
-        procedure.Parameters.Add(new ProcedureParameter { Id = "vnetName", Label = "Nome VNet", EnvironmentVariable = "VNETNAME", Required = false });
-        procedure.Steps[0].Parameters.Add("vnetName");
+        procedure.Parameters.Add(new ProcedureParameter { Id = "namespaceName", Label = "Namespace ADR", EnvironmentVariable = "ADRNS", Required = false });
+        procedure.Steps[0].Parameters.Add("namespaceName");
         var view = Render();
         Assert.Contains("Nomi delle risorse (1)", view.Markup);
         // Open by default: module, preview and overwrite are always visible; the section can be collapsed.
-        Assert.NotEmpty(view.FindAll("[aria-label='Nome VNet']"));
+        Assert.NotEmpty(view.FindAll("[aria-label='Namespace ADR']"));
         Assert.NotEmpty(view.FindAll("[aria-label='Hub']"));
-        Assert.Contains("testprojectvnetdevweu", view.Markup); // the module is on by default: <project><module><env><region>
-        Assert.Equal("vnet", Value(view, "Modulo di Nome VNet"));
+        Assert.Contains("testprojectadrdevweu", view.Markup); // the module is on by default: <project><module><env><region>
+        Assert.Equal("adr", Value(view, "Modulo di Namespace ADR"));
 
         // aria-expanded must be present with an explicit value: Blazor drops boolean false attributes, so it is written as a string.
         Assert.Equal("true", view.Find("button[aria-controls=resource-names]").GetAttribute("aria-expanded"));
         view.Find("button[aria-expanded][aria-controls=resource-names]").Click();
         Assert.Equal("false", view.Find("button[aria-controls=resource-names]").GetAttribute("aria-expanded"));
-        Assert.Empty(view.FindAll("[aria-label='Nome VNet']"));
+        Assert.Empty(view.FindAll("[aria-label='Namespace ADR']"));
         view.Find("button[aria-controls=resource-names]").Click();
 
         // An invalid optional name is announced in the closed section header.
-        Field(view, "Nome VNet").Change("Bad_Name");
+        Field(view, "Namespace ADR").Change("Bad_Name");
         view.Find("button[aria-controls=resource-names]").Click();
         Assert.Contains("1 avvisi", view.Markup);
     }
@@ -858,6 +796,7 @@ public sealed class WorkspaceBehaviorTests : TestContext
         public IReadOnlyList<ProjectInfo> Projects => [CurrentProject, new("Second project", "test/second")];
         public List<ProcedureManifest> Catalog { get; } = [Manifest("Test procedure"), Manifest("Other procedure")];
         public IReadOnlyList<ProcedureManifest> Procedures => Catalog;
+        public void UseProcedureId(string id) => Catalog[0] = Manifest(id);
         public Dictionary<string, string> Initial = new() { ["tenantId"] = "tenant", ["subscriptionId"] = "subscription", ["resourceGroup"] = "group", ["hubName"] = "hub", ["vnetId"] = "vnet-id", ["certificateFile"] = "cert.pem", ["region"] = "westeurope", ["unknown"] = "unrelated" };
         public Dictionary<string, string>? SavedValues, ExecutionValues;
         public IReadOnlyList<ProcedureStep>? ExecutionSteps;

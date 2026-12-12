@@ -45,7 +45,7 @@ public sealed class ResourceNamingTests
     {
         // A resource group never carries the suffix of the resources it holds.
         foreach (var procedure in new[] { "azure-iot-adr", "azure-iot-hub", "azure-aio" }) Assert.Equal("demohubdevuks", ResourceNaming.Suggest(procedure, "resourceGroup", Ctx()));
-        foreach (var parameter in new[] { "adrResourceGroup", "networkResourceGroup", "computeResourceGroup" }) Assert.Equal("demohubdevuks", ResourceNaming.Suggest("p", parameter, Ctx()));
+        foreach (var parameter in new[] { "adrResourceGroup" }) Assert.Equal("demohubdevuks", ResourceNaming.Suggest("p", parameter, Ctx()));
         Assert.Null(ResourceNaming.Suggest("azure-iot-hub-device", "resourceGroup", Ctx())); // an existing hub's RG is selected, not composed
     }
 
@@ -103,55 +103,14 @@ public sealed class ResourceNamingTests
     }
 
     [Fact]
-    public void NetworkAndVmNamesFollowTheSameConventionAndTheWindowsComputerNameFitsFifteenCharacters()
-    {
-        Assert.Equal("demohubvnetdevuks", ResourceNaming.Suggest("azure-network-foundation", "vnetName", Ctx()));
-        Assert.Equal("demohubvpngwdevuks", ResourceNaming.Suggest("azure-network-foundation", "vpnGatewayName", Ctx()));
-        // The module is on by default for every name, so two public IPs of the same project never collide.
-        Assert.Equal("demohubbastionpipdevuks", ResourceNaming.Suggest("azure-network-foundation", "bastionPublicIpName", Ctx()));
-        Assert.Equal("demohubvpnpipdevuks", ResourceNaming.Suggest("azure-network-foundation", "vpnPublicIpName", Ctx()));
-
-        // The VM resource name is complete; the computer name is its short form (Windows: at most 15 characters), shortened only when needed.
-        Assert.Equal("thethingshubvmdevuks", ResourceNaming.Suggest("azure-vm", "vmName", Ctx(project: "thethingshub")));
-        var vm = ResourceNaming.Suggest("azure-vm", "computerName", Ctx(project: "thethingshub"))!;
-        Assert.True(vm.Length <= 15, vm);
-        Assert.Equal("thethingshvmdev", vm); // with the "vm" module on by default the region is the first to give way (see Compose)
-        Assert.Null(ResourceNaming.Validate("azure-vm", "computerName", vm));
-        Assert.NotNull(ResourceNaming.Validate("azure-vm", "computerName", "thethingshubdevuks"));
-        Assert.Null(ResourceNaming.Validate("azure-vm", "vmName", "thethingshubdevuks"));
-        // Short names that fit are the same as the complete one.
-        Assert.Equal(ResourceNaming.Suggest("azure-vm", "vmName", Ctx(project: "demo")), ResourceNaming.Suggest("azure-vm", "computerName", Ctx(project: "demo")));
-    }
-
-    [Fact]
-    public void EveryVNetAndEveryVmHasItsCodeInTheResourceGroupAndInItsResources()
+    public void TheDedicatedAioResourceGroupTakesItsNameFromTheCode()
     {
         static NamingContext Coded(string code) => new("thing26", "uksouth", "", "", "dev", Code: code);
-        // The VNet code is in the VNet resource group and in the network resources (with their role); the group never carries a role.
-        Assert.Equal("thing26hubdevuks", ResourceNaming.Suggest("azure-network-foundation", "networkResourceGroup", Coded("hub")));
-        Assert.Equal("thing26hubvnetdevuks", ResourceNaming.Suggest("azure-network-foundation", "vnetName", Coded("hub")));
-        Assert.Equal("thing26hubbastiondevuks", ResourceNaming.Suggest("azure-network-foundation", "bastionName", Coded("hub")));
-        // The VM code is in the VM group, the VM and its NIC: the VM is identified by the code (no role suffix); the computer name is the short form.
-        Assert.Equal("thing26web01devuks", ResourceNaming.Suggest("azure-vm", "vmName", Coded("web01")));
-        Assert.Equal("thing26web01dev", ResourceNaming.Suggest("azure-vm", "computerName", Coded("web01")));
-        // The reported case: 18 characters do not fit, the project gives way (the user corrects it by hand).
-        Assert.Equal("thing26devicesdevuks", ResourceNaming.Suggest("azure-vm", "vmName", Coded("devices")));
-        Assert.Equal("thingdevicesdev", ResourceNaming.Suggest("azure-vm", "computerName", Coded("devices")));
-        Assert.Equal("thing26web01devuks", ResourceNaming.Suggest("azure-vm", "computeResourceGroup", Coded("web01")));
-        Assert.Equal("thing26web01nicdevuks", ResourceNaming.Suggest("azure-vm", "nicName", Coded("web01")));
-        Assert.Equal("thing26web01pipdevuks", ResourceNaming.Suggest("azure-vm", "publicIpName", Coded("web01")));
-        Assert.Equal("thing26vnetdevuks", ResourceNaming.Suggest("azure-network-foundation", "vnetName", Coded("vnet"))); // the default code equals the role
-        // The dedicated AIO resource group: Kubernetes and AIO propose the same name from the same code.
+        // Kubernetes and AIO propose the same name from the same code.
         Assert.Equal("thing26aiodevuks", ResourceNaming.Suggest("azure-kubernetes", "resourceGroup", Coded("aio")));
         Assert.Equal("thing26aiodevuks", ResourceNaming.Suggest("azure-aio", "resourceGroup", Coded("aio")));
-        // Inside the default VNet the VPN and Bastion names carry no code; another code is kept.
-        Assert.Equal("thing26vpnpipdevuks", ResourceNaming.Suggest("azure-network-foundation", "vpnPublicIpName", Coded("vnet")));
-        Assert.Equal("thing26vnetdevuks", ResourceNaming.Suggest("azure-network-foundation", "networkResourceGroup", Coded("vnet")));
-        Assert.Equal("thing26hubvpnpipdevuks", ResourceNaming.Suggest("azure-network-foundation", "vpnPublicIpName", Coded("hub")));
-        // The code only counts where the rule names it: a hub is not affected, and without a code the names are the usual ones.
+        // The code only counts where the rule names it: a hub is not affected.
         Assert.Equal("thing26hubdevuks", ResourceNaming.Suggest("p", "hubName", Coded("web01")));
-        Assert.Equal("thing26devuks", ResourceNaming.Suggest("azure-vm", "computeResourceGroup", Coded("")));
-        Assert.Equal("thing26vmdevuks", ResourceNaming.Suggest("azure-vm", "vmName", Coded("")));
     }
 
     [Fact]

@@ -76,3 +76,29 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 - As before, the secret sync identity gets Contributor on the Key Vault; check whether it needs a data role too.
 - Step 7 (schema registry and namespace) repeats over REST what `az iot ops schema registry create` does, read from the source of the extension; the storage account keeps public network access, as the registry needs it.
 - Step 7 does not set the project tags that the old Azure IoT ADR procedure set.
+
+## 2026-12-13: old procedures compared with `Shipyard.App`
+
+Read from the sources; decides when the desktop application, the console and `procedures/` can be removed.
+
+| Old procedure | In `Shipyard.App` |
+|---|---|
+| `azure-kubernetes` 01-07 | edge steps 1-4 |
+| `azure-kubernetes` 08 (k9s, access from Windows) | missing |
+| `azure-aio` | edge steps 5-11 |
+| `azure-aio-device` | edge device operations |
+| `azure-iot-adr` | S0 (namespace, CAs), edge step 7 (storage, schema registry); project tags not set |
+| `azure-iot-hub` 01-08, 15 (ADR path) | S0, S2, S3 |
+| `azure-iot-hub` 09-14 (classic DPS without ADR, CA registered on the hub) | missing |
+| `azure-iot-hub-device` (list, create, show, enable, disable, delete; ADR, classic DPS or thumbprint) | missing: the scenarios manage only their own device |
+| `azure-certificates` (parked, not shown in the old applications) | only S6-S8 (ADR); no primary/secondary thumbprint rotation |
+
+Also only in the old applications: registration of the `Microsoft.Devices` and `Microsoft.DeviceRegistry` providers (S0 does not register them), sign-in again on an MFA claims challenge, the resource naming convention (`ResourceNaming`), the console `--dry-run`. The resource explorer of the old desktop was not compared.
+
+Decisions (2026-12-13):
+
+- Port: IoT Hub device operations, provider registration, sign-in again for MFA.
+- Keep the classic DPS path: it is needed for the migration from IoT Central.
+- Keep the naming convention, and make it pluggable.
+- k9s: maybe integrated in the application; to be thought about.
+

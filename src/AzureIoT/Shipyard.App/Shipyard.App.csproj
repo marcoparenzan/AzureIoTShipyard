@@ -13,7 +13,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView.WindowsForms" Version="11.0.0" />
     <PackageReference Include="DotNetAzureHarness.UI" Version="0.1.0-net11-preview.5" />
-    <PackageReference Include="DotNetAzureHarness.Modules.Network" Version="0.1.0-net11-preview.2" />
+    <PackageReference Include="DotNetAzureHarness.Modules.Network" Version="0.1.0-net11-preview.3" />
     <ProjectReference Include="../Shipyard.Module/Shipyard.Module.csproj" />
     <ProjectReference Include="../Shipyard.Edge/Shipyard.Edge.csproj" />
     <Content Update="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />

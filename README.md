@@ -88,7 +88,7 @@ Setup iniziale consigliato:
 - [REST library plan](docs/PLAN.md): Shipyard as the reference project, REST-only libraries, scenarios, FabricShipyard.
 - [REST inventory](docs/api/INVENTORY.md): every Azure operation of WPC2026 mapped to its REST call (Phase 0 of the REST library plan).
 - [samples/](samples/README.md): the scenarios as JupyterSharp notebooks.
-- [DotNetAzureHarness.RestCore](https://github.com/marcoparenzan/DotNetAzureHarness): the Azure base used by these libraries (REST foundation, general ARM operations, PKI), packages from the local feed.
+- [DotNetAzureHarness.RestCore](https://github.com/marcoparenzan/DotNetAzureHarness): the Azure base used by these libraries (REST foundation, general ARM operations, PKI), packages from the public feed `https://nuget.marcoparenzan.com/v3/index.json`.
 - [AzureIoT.Pki](docs/api/PKI.md): what IoT adds to the generic PKI: ADR issued chains, the DPS bootstrap CA of a fleet, the device file layout.
 - [AzureIoT.Rest](docs/api/REST.md): typed REST operations for resource groups, IoT Hub, DPS, ADR, roles and Event Grid.
 - [AzureIoT.Device](docs/api/DEVICE.md): the device side with X.509: DPS registration with an ADR certificate request, telemetry over HTTPS, MQTT connect check.

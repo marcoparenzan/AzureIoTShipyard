@@ -5,7 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="DotNetAzureHarness.Operations" Version="0.1.0-net11-preview.3" />
-    <PackageReference Include="DotNetAzureHarness.Rest" Version="0.1.0-net11-preview.3" />
+    <PackageReference Include="DotNetAzureHarness.Rest" Version="0.1.0-net11-preview.4" />
     <PackageReference Include="KubernetesClient" Version="21.0.41" />
   </ItemGroup>
   <ItemGroup>

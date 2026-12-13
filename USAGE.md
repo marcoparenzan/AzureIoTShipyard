@@ -2,8 +2,8 @@
 
 ## New application (`src/AzureIoT/Shipyard.App`)
 
-Requirements: Windows with the WebView2 runtime, .NET 11 SDK. The packages `DotNetAzureHarness.Operations`, `.UI` and
-`.Modules.Network` must be in the local feed: `dotnet pack` them in DotNetAzureHarness first. No PowerShell; the Azure CLI only if
+Requirements: Windows with the WebView2 runtime, .NET 11 SDK. The `DotNetAzureHarness` and `Fabric` packages come from the public feed
+`https://nuget.marcoparenzan.com/v3/index.json`, already set in `nuget.config`. No PowerShell; the Azure CLI only if
 you choose it for sign-in (for an MFA profile, set `AZURE_CONFIG_DIR` before starting).
 
 ```powershell
@@ -74,7 +74,7 @@ Run the REST scenarios (details in [docs/SCENARIOS.md](docs/SCENARIOS.md)):
 dotnet run --project src/AzureIoTShipyard.Console -- scenario list
 ```
 
-The libraries need the packages `DotNetAzureHarness.RestCore`, `.Rest` and `.Pki` in the local NuGet feed: build them first with `dotnet pack` in DotNetAzureHarness. The Fabric scenarios also need `Fabric.Pipelines`: `dotnet pack` in [FabricShipyard](https://github.com/marcoparenzan/FabricShipyard).
+The libraries use the `DotNetAzureHarness` and `Fabric.Pipelines` packages of the public feed `https://nuget.marcoparenzan.com/v3/index.json` (see `nuget.config`): nothing to build first. To try a change of [DotNetAzureHarness](https://github.com/marcoparenzan/DotNetAzureHarness) or [FabricShipyard](https://github.com/marcoparenzan/FabricShipyard), `dotnet pack` it with a new version into a local feed.
 
 Use and reference: [docs/api/PKI.md](docs/api/PKI.md).
 

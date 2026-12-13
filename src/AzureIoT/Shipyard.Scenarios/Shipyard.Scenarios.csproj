@@ -7,7 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../AzureIoT.Rest/AzureIoT.Rest.csproj" />
     <ProjectReference Include="../AzureIoT.Device/AzureIoT.Device.csproj" />
-    <PackageReference Include="Fabric.Pipelines" Version="0.1.0-net11-preview.1" />
+    <PackageReference Include="Fabric.Pipelines" Version="0.1.0-net11-preview.2" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Shipyard.Scenarios.Tests" />

@@ -39,7 +39,7 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 
 ## REST library — phase 1 (`AzureIoT.RestCore`, 2026-12-11)
 
-- **Not verified live**: `DeviceCodeTokenProvider` (needs an interactive sign-in), `ClientSecretTokenProvider` and `ClientCertificateTokenProvider` (need an app registration; the PS256 + `x5t#S256` client assertion has not yet been accepted by a real tenant here), `ManagedIdentityTokenProvider` (needs code running in Azure).
+- **Not verified live**: `ClientSecretTokenProvider` and `ClientCertificateTokenProvider` (need an app registration; the PS256 + `x5t#S256` client assertion has not yet been accepted by a real tenant here), `ManagedIdentityTokenProvider` (needs code running in Azure).
 - **Writes and long-running operations** were verified live later (registry devices, edge step 7). Which of the three long-running-operation paths were taken was not recorded.
 - **Verified live, read-only**: Azure CLI token, ARM list of subscriptions and resource groups with paging, GET of a missing resource group returning null.
 - **Refresh token in memory only**: a device code sign-in lasts as long as the process. A persisted, protected token cache (DPAPI on Windows) is to be decided.
@@ -59,7 +59,7 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 
 - Tried on Azure from the application (Azure CLI session, existing resources): project settings, S1, S2, S3, S4, S5, S99. The confirmation of S0 was shown and declined.
 - Tried from the application on 2026-12-13 on resources of its own, all verifications passed and everything removed afterwards: S0 to S12, S14, S99, S100, and Save project settings (on a throwaway project). S11 failed the first time because the new broker closed the connection; the probe now waits in that case, and in a second round S11 passed at the first run on a new broker. In that round S15 (one row in the Eventhouse) and S98 passed too.
-- Not tried from the application: device code sign-in (the code is shown; no one completed it). S15 needs the Fabric capacity of the workspace to be running.
+- Not tried from the application: writes with a device code sign-in. Device code sign-in was completed on 2026-12-13, with the tenant filled in, and S1 passed with that token. S15 needs the Fabric capacity of the workspace to be running.
 - The old desktop application, the console and the PowerShell procedures are still there and unchanged. Kubernetes, Arc and IoT Operations are now in `Shipyard.Edge` too (exceptions below); whether every IoT Hub device procedure has a counterpart in the new application has not been checked.
 
 ## 2026-12-12: edge module (`Shipyard.Edge`)

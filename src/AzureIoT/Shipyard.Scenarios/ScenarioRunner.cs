@@ -29,6 +29,12 @@ public static class ScenarioRunner
             using var rest = new RestClient(options: new RestClientOptions { Observer = observer });
             return await RunAsync(folder, ids, log, rest, new AzureCliTokenProvider().WithCache(), ct).ConfigureAwait(false);
         }
+        catch (AzureRestException e) when (e.Claims is not null)
+        {
+            log(e.Message);
+            log($"Sign in again: az login --scope https://management.core.windows.net//.default --claims-challenge {e.Claims}");
+            return 1;
+        }
         finally
         {
             Environment.SetEnvironmentVariable("AZURE_CONFIG_DIR", previous);
@@ -37,7 +43,7 @@ public static class ScenarioRunner
 
     /// <summary>
     /// The same, with the HTTP pipeline and the sign-in of the caller (an application that already signed in);
-    /// <see cref="ScenarioSettings.AzureConfigDir"/> is not used.
+    /// <see cref="ScenarioSettings.AzureConfigDir"/> is not used. A claims challenge (MFA) is thrown, for the caller to answer.
     /// </summary>
     public static async Task<int> RunAsync(string folder, IReadOnlyList<string> ids, Action<string> log, RestClient rest, ITokenProvider tokens, CancellationToken ct = default)
     {
@@ -50,16 +56,7 @@ public static class ScenarioRunner
         foreach (var scenario in scenarios)
         {
             log($"== {scenario.Id} {scenario.Title}");
-            try
-            {
-                await scenario.RunAsync(context, ct).ConfigureAwait(false);
-            }
-            catch (AzureRestException e) when (e.Claims is not null)
-            {
-                log(e.Message);
-                log($"Sign in again: az login --scope https://management.core.windows.net//.default --claims-challenge {e.Claims}");
-                return context.Failures + 1;
-            }
+            await scenario.RunAsync(context, ct).ConfigureAwait(false);
 
             // A failed verification makes the later scenarios meaningless.
             if (context.Failures > 0)

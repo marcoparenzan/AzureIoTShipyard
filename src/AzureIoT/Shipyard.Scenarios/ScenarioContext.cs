@@ -106,27 +106,40 @@ public sealed class ScenarioContext
     /// <summary>Registers the device with a new key and CSR, saves them with the issued chain and makes that folder current.</summary>
     public async Task RegisterDeviceAsync(CancellationToken ct)
     {
-        var relative = Path.Combine("devices", Settings.DeviceId, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff"));
+        var relative = await RegisterAsync(Settings.DeviceId, ct).ConfigureAwait(false);
+        State.Previous = State.Current;
+        State.Current = relative;
+        State.Save(Folder);
+    }
+
+    /// <summary>A new folder for the credential of a device, relative to the project folder.</summary>
+    public static string CredentialFolder(string deviceId) => Path.Combine("devices", deviceId, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff"));
+
+    /// <summary>
+    /// Registers any device of the fleet through DPS with a new key and CSR and returns the folder, relative to the project,
+    /// with its bootstrap credential, key and issued chain.
+    /// </summary>
+    public async Task<string> RegisterAsync(string deviceId, CancellationToken ct)
+    {
+        var relative = CredentialFolder(deviceId);
         var directory = Path.Combine(Folder, relative);
         var idScope = ProvisioningServices.IdScope(await DpsResourceAsync(ct).ConfigureAwait(false))
                       ?? throw new InvalidOperationException("The DPS has no ID scope.");
 
         using var ca = BootstrapCa();
-        using var boot = ca.IssueBootstrapCredential(Settings.DeviceId);
-        using var csr = SigningRequest.Create(Settings.DeviceId);
+        using var boot = ca.IssueBootstrapCredential(deviceId);
+        using var csr = SigningRequest.Create(deviceId);
         boot.SaveAsBootstrap(directory);
         csr.Save(directory);
         using var bootCertificate = boot.WithPrivateKey();
         using var http = DeviceHttp.Create(bootCertificate);
         using var deviceRest = new RestClient(http, rest.Options);
-        var registration = await new ProvisioningClient(deviceRest, idScope).RegisterAsync(Settings.DeviceId, csr.Base64Der, ct: ct).ConfigureAwait(false);
+        var registration = await new ProvisioningClient(deviceRest, idScope).RegisterAsync(deviceId, csr.Base64Der, ct: ct).ConfigureAwait(false);
         if (registration.IssuedChain.Count == 0)
             throw new InvalidOperationException("DPS assigned the device but issued no certificate: check the ADR issuer of the enrollment group.");
         IssuedChain.Save(directory, registration.IssuedChain);
-        State.Previous = State.Current;
-        State.Current = relative;
-        State.Save(Folder);
         Log($"     registered {registration.DeviceId} on {registration.AssignedHub}, {registration.IssuedChain.Count} certificates, expires {registration.IssuedChain[0].NotAfter:yyyy-MM-dd}");
+        return relative;
     }
 
     /// <summary>Sends one message with a saved credential: true when the hub accepts it.</summary>

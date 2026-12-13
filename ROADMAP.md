@@ -265,3 +265,9 @@ Da collaudare sulla VM, in ordine:
 
 - `Shipyard.Edge` replaces the Azure Kubernetes, Azure AIO and AIO device procedures. Not yet run against a real cluster.
 - Next: live run; then remove the old desktop, console and PowerShell procedures.
+
+## 2026-12-13: closing the gaps with the old procedures
+
+- Done: IoT Hub device operations, provider registration in `S0`, sign-in again for MFA.
+- Next: the classic DPS path (needed for the migration from IoT Central); a pluggable naming convention.
+- To think about: k9s integrated in the application.

@@ -10,11 +10,15 @@ you choose it for sign-in (for an MFA profile, set `AZURE_CONFIG_DIR` before sta
 dotnet run --project src/AzureIoT/Shipyard.App
 ```
 
-1. Sign in (device code or Azure CLI session) and choose the subscription.
+1. Sign in (device code or Azure CLI session) and choose the subscription. When Azure refuses an operation because it wants MFA, use *Sign in with MFA*
+   (device code with the challenge, or `az login --claims-challenge` in the browser) and run the operation again.
 2. **IoT project**: a folder under `{configuration root}/scenarios`, with the Azure names in `settings.json`.
    *Save project settings* creates it or changes the fields you fill in; *Show project settings* lists them.
 3. Run the scenarios `S0`-`S100` ([docs/SCENARIOS.md](docs/SCENARIOS.md)). Those that cost money or delete something ask first.
-   A project of another subscription than the chosen one is refused.
+   A project of another subscription than the chosen one is refused. `S0` registers the resource providers it needs.
+4. **IoT Hub devices**: the identities of the project's hub. *Give myself access to the devices* assigns IoT Hub Data Contributor (once);
+   then list, show, enable, disable, delete, and create with a self-signed certificate or through DPS with an ADR certificate (after `S2` and `S3`).
+   Keys and certificates stay in the project folder. Classic DPS without ADR is not in the application yet.
 
 ### Edge: k3s, Azure Arc, IoT Operations
 

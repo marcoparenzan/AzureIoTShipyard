@@ -13,9 +13,30 @@ internal static class Infrastructure
 
     private static string Root(ScenarioSettings s) => $"{s.NamePrefix}-root-ca";
 
+    // What S0 creates, and Event Grid for S11. A subscription that never used them refuses the creation.
+    internal static readonly string[] Providers = ["Microsoft.Devices", "Microsoft.DeviceRegistry", "Microsoft.EventGrid"];
+
+    internal static async Task RegisterProvidersAsync(ResourceGroups groups, Action<string> log, Func<TimeSpan, CancellationToken, Task> delay, CancellationToken ct)
+    {
+        foreach (var provider in Providers)
+        {
+            if (await groups.ProviderStateAsync(provider, ct) == "Registered")
+                continue;
+            log($"     registering {provider}, it can take some minutes");
+            await groups.RegisterProviderAsync(provider, ct);
+            for (var attempt = 0; await groups.ProviderStateAsync(provider, ct) != "Registered"; attempt++)
+            {
+                if (attempt == 60)
+                    throw new TimeoutException($"{provider} is still not registered: run S0 again later.");
+                await delay(TimeSpan.FromSeconds(10), ct);
+            }
+        }
+    }
+
     public static async Task CreateAsync(ScenarioContext c, CancellationToken ct)
     {
         var s = c.Settings;
+        await RegisterProvidersAsync(c.Groups, c.Log, Task.Delay, ct);
         var tags = new Dictionary<string, string> { [OwnerTag] = s.NamePrefix };
         var roles = new RoleAssignments(c.Arm, s.SubscriptionId);
 

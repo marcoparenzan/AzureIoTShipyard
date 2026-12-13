@@ -58,6 +58,58 @@ public sealed class HubDevices
         return (await rest.SendAsync(request, ct).ConfigureAwait(false)).Json()!;
     }
 
+    /// <summary>The identities of the hub, up to <paramref name="limit"/>, read as twins (they carry no keys).</summary>
+    public async Task<IReadOnlyList<JsonNode>> ListAsync(int limit = 1000, CancellationToken ct = default)
+    {
+        var devices = new List<JsonNode>();
+        string? continuation = null;
+        do
+        {
+            var headers = new Dictionary<string, string> { ["x-ms-max-item-count"] = "100" };
+            if (continuation is not null)
+                headers["x-ms-continuation"] = continuation;
+            var request = new RestRequest(HttpMethod.Post, At("devices/query")) { Body = """{"query":"SELECT * FROM devices"}""", Auth = auth, Headers = headers };
+            var response = await rest.SendAsync(request, ct).ConfigureAwait(false);
+            devices.AddRange(response.Json()!.AsArray().Select(d => d!.DeepClone()));
+            continuation = response.Header("x-ms-continuation");
+        }
+        while (!string.IsNullOrEmpty(continuation) && devices.Count < limit);
+        return devices;
+    }
+
+    /// <summary>Creates an identity that accepts the certificate with this thumbprint (self-signed). Fails when it already exists.</summary>
+    public async Task<JsonNode> CreateThumbprintAsync(string deviceId, string thumbprint, CancellationToken ct = default)
+    {
+        var body = new JsonObject
+        {
+            ["deviceId"] = deviceId,
+            ["status"] = "enabled",
+            ["authentication"] = new JsonObject
+            {
+                ["type"] = "selfSigned",
+                ["x509Thumbprint"] = new JsonObject { ["primaryThumbprint"] = thumbprint, ["secondaryThumbprint"] = thumbprint },
+            },
+        };
+        var request = RestRequest.Json(HttpMethod.Put, At("devices/" + Uri.EscapeDataString(deviceId)), body, auth);
+        return (await rest.SendAsync(request, ct).ConfigureAwait(false)).Json()!;
+    }
+
+    /// <summary>Enables or disables an identity, keeping its credentials. False when it does not exist.</summary>
+    public async Task<bool> SetEnabledAsync(string deviceId, bool enabled, CancellationToken ct = default)
+    {
+        if (await GetAsync(deviceId, ct).ConfigureAwait(false) is not JsonObject identity)
+            return false;
+        identity["status"] = enabled ? "enabled" : "disabled";
+        var request = new RestRequest(HttpMethod.Put, At("devices/" + Uri.EscapeDataString(deviceId)))
+        {
+            Body = identity.ToJsonString(),
+            Auth = auth,
+            Headers = new Dictionary<string, string> { ["If-Match"] = "\"*\"" },
+        };
+        await rest.SendAsync(request, ct).ConfigureAwait(false);
+        return true;
+    }
+
     /// <summary>Deletes an identity whatever its version. False when it did not exist.</summary>
     public async Task<bool> DeleteAsync(string deviceId, CancellationToken ct = default)
     {

@@ -93,7 +93,7 @@ Read from the sources; decides when the desktop application, the console and `pr
 | `azure-iot-hub-device` (list, create, show, enable, disable, delete; ADR, classic DPS or thumbprint) | IoT Hub devices (2026-12-13): thumbprint and ADR; classic DPS devices in "DPS without ADR" |
 | `azure-certificates` (parked, not shown in the old applications) | only S6-S8 (ADR); no primary/secondary thumbprint rotation |
 
-Also only in the old applications: the console `--dry-run`. The naming convention is in DotNetAzureHarness (`INamingConvention`, `naming.json`) and the application proposes names for IoT, edge and network resources; not verified by creating resources with them, and no hash suffix for globally unique names. The resource explorer of the old desktop was not compared.
+The teaching notes of the procedures were rewritten in `docs/GUIDE.md` (2026-12-13), in English; they were not reviewed step by step on a live run, and what will disappear is listed in `docs/REMOVAL.md`. Also only in the old applications: the console `--dry-run`. The naming convention is in DotNetAzureHarness (`INamingConvention`, `naming.json`) and the application proposes names for IoT, edge and network resources; not verified by creating resources with them, and no hash suffix for globally unique names. The resource explorer of the old desktop was not compared.
 
 Decisions (2026-12-13):
 

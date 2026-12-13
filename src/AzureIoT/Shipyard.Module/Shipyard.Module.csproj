@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Shipyard.Scenarios/Shipyard.Scenarios.csproj" />
-    <PackageReference Include="DotNetAzureHarness.Operations" Version="0.1.0-net11-preview.3" />
+    <EmbeddedResource Include="..\..\..\docs\GUIDE.md" LogicalName="GUIDE.md" />
+    <PackageReference Include="DotNetAzureHarness.Operations" Version="0.1.0-net11-preview.4" />
   </ItemGroup>
 </Project>

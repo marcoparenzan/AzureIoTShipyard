@@ -31,6 +31,8 @@ dotnet run --project src/AzureIoT/Shipyard.App
    `publicIp`, `virtualMachine`, `bastion`, `vpnGateway`, `localNetworkGateway`, `vpnConnection`. Another convention in code implements
    `INamingConvention` (DotNetAzureHarness).
 
+**Guidance**, under the description of an operation, says what to expect and what is worth knowing; its text is [docs/GUIDE.md](docs/GUIDE.md).
+
 ### Edge: k3s, Azure Arc, IoT Operations
 
 The **Edge** module goes from a Windows machine to Azure IoT Operations. Run the numbered operations in order:

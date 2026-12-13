@@ -22,6 +22,7 @@ internal static class Program
             services.AddSingleton(state);
             services.AddSingleton(new ParameterStore(Environment.GetEnvironmentVariable("AZURE_HARNESS_CONFIG_PATH") is { Length: > 0 } custom ? custom : Path.Combine(IotModule.DefaultConfigRoot, "app-settings.json")));
             services.AddSingleton(new AzureConnector());
+            services.AddSingleton<IOperationGuides>(ShipyardGuides.Load());
             // Modules are compiled in: add one line per module.
             // One naming convention for every module; its templates are changed by naming.json.
             var naming = new TemplateNaming(Path.Combine(IotModule.DefaultConfigRoot, "naming.json"));

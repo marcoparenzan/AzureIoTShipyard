@@ -273,4 +273,5 @@ Da collaudare sulla VM, in ordine:
 - Done: the classic path run live (2026-12-13).
 - Next: remove the old desktop, console and PowerShell procedures.
 - Done: the naming convention moved to DotNetAzureHarness; names are proposed for IoT, edge and network resources.
+- Done: the teaching notes of the procedures are in `docs/GUIDE.md` and in the application; the AIO package for a Windows VM is not needed.
 - To think about: k9s integrated in the application.

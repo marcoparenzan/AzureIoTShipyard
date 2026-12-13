@@ -10,6 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <ProjectReference Include="../Shipyard.Edge/Shipyard.Edge.csproj" />
     <ProjectReference Include="../Shipyard.Module/Shipyard.Module.csproj" />
   </ItemGroup>
 </Project>

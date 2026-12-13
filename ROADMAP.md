@@ -270,5 +270,6 @@ Da collaudare sulla VM, in ordine:
 
 - Done: IoT Hub device operations, provider registration in `S0`, sign-in again for MFA.
 - Done: the classic DPS path (needed for the migration from IoT Central) and a pluggable naming convention.
-- Next: run the classic path live; names suggested for the edge resources too; then remove the old desktop, console and PowerShell procedures.
+- Next: run the classic path live; then remove the old desktop, console and PowerShell procedures.
+- Done: the naming convention moved to DotNetAzureHarness; names are proposed for IoT, edge and network resources.
 - To think about: k9s integrated in the application.

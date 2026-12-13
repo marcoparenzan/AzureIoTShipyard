@@ -22,9 +22,14 @@ dotnet run --project src/AzureIoT/Shipyard.App
 5. **DPS without ADR** (the path of a migration from IoT Central), on a project of its own (default `shy-classic`, with resource group, hub and DPS names):
    create hub and DPS linked, CA and enrollment group, register a device (it also sends one message), optionally register the CA on the hub,
    check, delete. Hub and DPS are billed until deleted.
-6. **Suggest resource names** fills the empty names of a project with the naming convention. To change the patterns, write `naming.json` in the
-   configuration root, for example `{ "hubName": "iot-{project}-{env}-{region}" }`; tokens `{project}`, `{env}`, `{region}`; kinds `resourceGroup`,
-   `hubName`, `dpsName`, `adrNamespace`, `issuingCa`, `certificatePolicy`. Another convention in code implements `INamingConvention`.
+6. **Resource names**: a form with names of resources shows **Names from** (project and environment), and offers **Use {name}** under each
+   empty name field (IoT project, edge and network). **Suggest resource names** fills all the empty names of an IoT project at once.
+   To change the patterns, write `naming.json` in the configuration root, for example `{ "hubName": "iot-{project}-{env}-{region}" }`;
+   tokens `{project}`, `{env}`, `{region}`. Kinds: `resourceGroup`, `hubName`, `dpsName`, `adrNamespace`, `issuingCa`,
+   `certificatePolicy`; edge `edgeResourceGroup`, `arcCluster`, `iotOperationsInstance`, `customLocation`, `keyVault`, `secretsIdentity`,
+   `instanceIdentity`, `storageAccount`, `schemaRegistry`, `edgeNamespace`; network `virtualNetwork`, `subnet`, `networkInterface`,
+   `publicIp`, `virtualMachine`, `bastion`, `vpnGateway`, `localNetworkGateway`, `vpnConnection`. Another convention in code implements
+   `INamingConvention` (DotNetAzureHarness).
 
 ### Edge: k3s, Azure Arc, IoT Operations
 

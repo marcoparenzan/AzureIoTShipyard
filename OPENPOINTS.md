@@ -51,7 +51,7 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 ## 2026-12-12: procedure di rete e VM rimosse
 
 - Il desktop non crea più reti né VM: in DotNetAzureHarness ci sono libreria e notebook, non un'interfaccia.
-- `DotNetAzureHarness.Rest` non compone i nomi: la convenzione `<progetto><ruolo><ambiente><region>` resta in `ResourceNaming` solo per le risorse IoT.
+- `DotNetAzureHarness.Rest` non compone i nomi: la convenzione `<progetto><ruolo><ambiente><region>` sta in `ResourceNaming` (vecchio desktop) e, per l'applicazione nuova, in `DotNetAzureHarness.Operations` (`TemplateNaming`).
 - L'esplora risorse del desktop continua a mostrare VNet, subnet e VM esistenti.
 - Dopo lo spostamento in DotNetAzureHarness (`0.1.0-net11-preview.2`) dei notebook in `samples` è stata rieseguita solo la prima cella; l'esecuzione completa contro Azure è precedente.
 
@@ -93,7 +93,7 @@ Read from the sources; decides when the desktop application, the console and `pr
 | `azure-iot-hub-device` (list, create, show, enable, disable, delete; ADR, classic DPS or thumbprint) | IoT Hub devices (2026-12-13): thumbprint and ADR; classic DPS devices in "DPS without ADR" |
 | `azure-certificates` (parked, not shown in the old applications) | only S6-S8 (ADR); no primary/secondary thumbprint rotation |
 
-Also only in the old applications: the console `--dry-run`. The naming convention is in the application (`INamingConvention`, `naming.json`) for the IoT project names, not yet for the edge resources. The resource explorer of the old desktop was not compared.
+Also only in the old applications: the console `--dry-run`. The naming convention is in DotNetAzureHarness (`INamingConvention`, `naming.json`) and the application proposes names for IoT, edge and network resources; not verified by creating resources with them, and no hash suffix for globally unique names. The resource explorer of the old desktop was not compared.
 
 Decisions (2026-12-13):
 

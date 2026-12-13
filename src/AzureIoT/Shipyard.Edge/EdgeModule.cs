@@ -79,6 +79,7 @@ public sealed class EdgeModule : IHarnessModule
 
     private static OperationParameter Group() => new("edge.resourceGroup", "Edge resource group")
     {
+        Naming = Rule("edgeResourceGroup", "aio", 90),
         Suggest = (c, ct) => NamesAsync(c.Arm.ListAsync($"/subscriptions/{c.SubscriptionId}/resourcegroups", ApiVersions.ResourceGroups, ct)),
     };
 
@@ -88,7 +89,25 @@ public sealed class EdgeModule : IHarnessModule
 
     private static OperationParameter Instance() => Named("instance", "IoT Operations instance");
 
-    private static OperationParameter Named(string key, string label) => new("edge." + key, label);
+    private static OperationParameter Named(string key, string label) => new("edge." + key, label) { Naming = RuleOf(key) };
+
+    private static NameRule Rule(string kind, string code, int maxLength) =>
+        new(kind, "{project}" + code + "{env}{region}") { MaxLength = maxLength, RegionKey = "edge.location" };
+
+    // The names this module creates; the other values it asks for are not names of resources.
+    private static NameRule? RuleOf(string key) => key switch
+    {
+        "cluster" => Rule("arcCluster", "arc", 63),
+        "instance" => Rule("iotOperationsInstance", "aio", 63),
+        "customLocation" => Rule("customLocation", "cl", 63),
+        "keyVault" => Rule("keyVault", "kv", 24) with { StartsWithLetter = true },
+        "secretsIdentity" => Rule("secretsIdentity", "secrets", 128),
+        "opsIdentity" => Rule("instanceIdentity", "ops", 128),
+        "storageAccount" => Rule("storageAccount", "st", 24) with { Compact = true },
+        "schemaRegistry" => Rule("schemaRegistry", "sr", 63),
+        "namespace" => Rule("edgeNamespace", "adr", 63),
+        _ => null,
+    };
 
     // ---- k3s -------------------------------------------------------------------------------------------------------
 

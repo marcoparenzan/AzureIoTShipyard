@@ -25,27 +25,15 @@ public sealed class NamingAndClassicTests : IDisposable
     }
 
     [Fact]
-    public void DefaultNamesFollowTheConventionOfTheOldApplication()
+    public async Task DefaultNamesFollowTheConventionOfTheOldApplication()
     {
-        var naming = new TemplateNaming();
-        var parts = new NameParts("Thing 26", "dev", "uksouth");
+        await Run(new IotModule(root), "iot.settings.suggest",
+            ("iot.project", "demo"), ("naming.project", "Thing 26"), ("naming.environment", "dev"), ("iot.location", "uksouth"));
 
-        Assert.Equal("thing26devuks", naming.Suggest("resourceGroup", parts));
-        Assert.Equal("thing26hubdevuks", naming.Suggest("hubName", parts));
-        Assert.Equal(50, naming.Suggest("hubName", parts with { Project = new string('a', 80) }).Length);
-    }
-
-    [Fact]
-    public void AFileReplacesTheTemplatesItNames()
-    {
-        Directory.CreateDirectory(root);
-        var file = Path.Combine(root, "naming.json");
-        File.WriteAllText(file, """{ "hubName": "iot-{project}-{env}-{region}", "dpsName": "{oops}" }""");
-        var naming = new TemplateNaming(file);
-
-        Assert.Equal("iot-iot26-uks", naming.Suggest("hubName", new NameParts("iot26", "", "uksouth")));
-        Assert.Equal("iot26adruks", naming.Suggest("adrNamespace", new NameParts("iot26", "", "uksouth")));
-        Assert.Throws<InvalidOperationException>(() => naming.Suggest("dpsName", new NameParts("iot26")));
+        var saved = ScenarioSettings.Load(ScenarioSettings.Folder(root, "demo"));
+        Assert.Equal("thing26devuks", saved.ResourceGroup);
+        Assert.Equal("thing26hubdevuks", saved.HubName);
+        Assert.Equal("thing26cpdevuks", saved.CertificatePolicy);
     }
 
     [Fact]
@@ -79,7 +67,7 @@ public sealed class NamingAndClassicTests : IDisposable
 
     private sealed class Upper : INamingConvention
     {
-        public string Suggest(string kind, NameParts parts) => $"{kind}-{parts.Project}".ToUpperInvariant();
+        public string Suggest(NameRule rule, NameParts parts) => $"{rule.Kind}-{parts.Project}".ToUpperInvariant();
     }
 
     private sealed class Tokens : ITokenProvider

@@ -23,7 +23,10 @@ internal static class Program
             services.AddSingleton(new ParameterStore(Environment.GetEnvironmentVariable("AZURE_HARNESS_CONFIG_PATH") is { Length: > 0 } custom ? custom : Path.Combine(IotModule.DefaultConfigRoot, "app-settings.json")));
             services.AddSingleton(new AzureConnector());
             // Modules are compiled in: add one line per module.
-            services.AddSingleton<IHarnessModule>(new IotModule());
+            // One naming convention for every module; its templates are changed by naming.json.
+            var naming = new TemplateNaming(Path.Combine(IotModule.DefaultConfigRoot, "naming.json"));
+            services.AddSingleton<INamingConvention>(naming);
+            services.AddSingleton<IHarnessModule>(new IotModule(IotModule.DefaultConfigRoot, naming));
             services.AddSingleton<IHarnessModule>(new HubDeviceModule());
             services.AddSingleton<IHarnessModule>(new ClassicDpsModule());
             services.AddSingleton<IHarnessModule>(new EdgeModule());

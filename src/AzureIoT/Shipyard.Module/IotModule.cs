@@ -12,6 +12,16 @@ public sealed class IotModule : IHarnessModule
     private const string ProjectKey = "iot.project";
     private const string ProjectGroup = "IoT project";
 
+    private static readonly Dictionary<string, NameRule> Rules = new NameRule[]
+    {
+        new("resourceGroup", "{project}{env}{region}") { MaxLength = 90, RegionKey = "iot.location" },
+        new("hubName", "{project}hub{env}{region}") { MaxLength = 50, RegionKey = "iot.location" },
+        new("dpsName", "{project}dps{env}{region}") { MaxLength = 64, RegionKey = "iot.location" },
+        new("adrNamespace", "{project}adr{env}{region}") { RegionKey = "iot.location" },
+        new("issuingCa", "{project}ica{env}{region}") { RegionKey = "iot.location" },
+        new("certificatePolicy", "{project}cp{env}{region}") { RegionKey = "iot.location" },
+    }.ToDictionary(r => r.Kind, StringComparer.Ordinal);
+
     private readonly string configRoot;
     private readonly INamingConvention naming;
 
@@ -94,7 +104,7 @@ public sealed class IotModule : IHarnessModule
         {
             Id = "iot.settings.save", Group = ProjectGroup, Title = "Save project settings",
             Description = "Creates the project, or changes the fields you fill in. Empty fields keep their value. The subscription is the chosen one.",
-            Parameters = [Project(), .. fields.Select(f => new OperationParameter("iot." + f.Property, f.Label) { Required = false })],
+            Parameters = [Project(), .. fields.Select(f => new OperationParameter("iot." + f.Property, f.Label) { Required = false, Naming = Rules.GetValueOrDefault(f.Property) })],
             RunAsync = (c, _) =>
             {
                 var folder = Folder(c);
@@ -115,21 +125,21 @@ public sealed class IotModule : IHarnessModule
             + "The templates can be changed in " + Path.Combine(configRoot, "naming.json"),
         Parameters =
         [
-            Project(), new("naming.project", "Name to compose from"),
-            new("naming.environment", "Environment") { Required = false, Default = "dev" },
+            Project(), new(NamingKeys.Project, "Name to compose from"),
+            new(NamingKeys.Environment, "Environment") { Required = false, Default = "dev" },
             new("iot.location", "Region") { Required = false, Default = "uksouth" },
         ],
         RunAsync = (c, _) =>
         {
             var folder = Folder(c);
             var current = File.Exists(Path.Combine(folder, "settings.json")) ? ScenarioSettings.Load(folder) : new ScenarioSettings { Location = c.Optional("iot.location") ?? "uksouth" };
-            var parts = new NameParts(c["naming.project"], c.Optional("naming.environment") ?? "", current.Location);
+            var parts = new NameParts(c[NamingKeys.Project], c.Optional(NamingKeys.Environment) ?? "", current.Location);
             (string Property, string Value)[] names =
             [
                 ("resourceGroup", current.ResourceGroup), ("hubName", current.HubName), ("dpsName", current.DpsName),
                 ("adrNamespace", current.AdrNamespace), ("issuingCa", current.IssuingCa), ("certificatePolicy", current.CertificatePolicy),
             ];
-            var added = names.Where(n => string.IsNullOrWhiteSpace(n.Value)).ToDictionary(n => n.Property, n => naming.Suggest(n.Property, parts));
+            var added = names.Where(n => string.IsNullOrWhiteSpace(n.Value)).ToDictionary(n => n.Property, n => naming.Suggest(Rules[n.Property], parts));
             foreach (var (property, value) in added)
                 c.Log($"{property,-20} {value}");
             (current.With(added) with { SubscriptionId = c.SubscriptionId }).Save(folder);

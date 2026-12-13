@@ -18,7 +18,13 @@ dotnet run --project src/AzureIoT/Shipyard.App
    A project of another subscription than the chosen one is refused. `S0` registers the resource providers it needs.
 4. **IoT Hub devices**: the identities of the project's hub. *Give myself access to the devices* assigns IoT Hub Data Contributor (once);
    then list, show, enable, disable, delete, and create with a self-signed certificate or through DPS with an ADR certificate (after `S2` and `S3`).
-   Keys and certificates stay in the project folder. Classic DPS without ADR is not in the application yet.
+   Keys and certificates stay in the project folder. Classic DPS without ADR has its own group, below.
+5. **DPS without ADR** (the path of a migration from IoT Central), on a project of its own (default `shy-classic`, with resource group, hub and DPS names):
+   create hub and DPS linked, CA and enrollment group, register a device (it also sends one message), optionally register the CA on the hub,
+   check, delete. Hub and DPS are billed until deleted.
+6. **Suggest resource names** fills the empty names of a project with the naming convention. To change the patterns, write `naming.json` in the
+   configuration root, for example `{ "hubName": "iot-{project}-{env}-{region}" }`; tokens `{project}`, `{env}`, `{region}`; kinds `resourceGroup`,
+   `hubName`, `dpsName`, `adrNamespace`, `issuingCa`, `certificatePolicy`. Another convention in code implements `INamingConvention`.
 
 ### Edge: k3s, Azure Arc, IoT Operations
 

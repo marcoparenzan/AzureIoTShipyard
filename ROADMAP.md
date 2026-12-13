@@ -269,5 +269,6 @@ Da collaudare sulla VM, in ordine:
 ## 2026-12-13: closing the gaps with the old procedures
 
 - Done: IoT Hub device operations, provider registration in `S0`, sign-in again for MFA.
-- Next: the classic DPS path (needed for the migration from IoT Central); a pluggable naming convention.
+- Done: the classic DPS path (needed for the migration from IoT Central) and a pluggable naming convention.
+- Next: run the classic path live; names suggested for the edge resources too; then remove the old desktop, console and PowerShell procedures.
 - To think about: k9s integrated in the application.

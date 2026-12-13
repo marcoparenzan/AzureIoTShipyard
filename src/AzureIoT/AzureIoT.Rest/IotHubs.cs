@@ -49,6 +49,38 @@ public sealed class IotHubs(ArmClient arm, string subscriptionId, string resourc
     public Task<bool> DeleteAsync(string name, CancellationToken ct = default) =>
         arm.DeleteAsync(Path(name), ApiVersions.IotHubs, ct);
 
+    /// <summary>The connection string of a shared access policy of the hub, to link it to a DPS. A secret: never log it.</summary>
+    public async Task<string> ConnectionStringAsync(string name, string policy = "iothubowner", CancellationToken ct = default)
+    {
+        var keys = await arm.PostAsync($"{Path(name)}/IotHubKeys/{Uri.EscapeDataString(policy)}/listkeys", ApiVersions.IotHubs, null, ct).ConfigureAwait(false);
+        var key = keys?["primaryKey"]?.GetValue<string>() ?? throw new InvalidOperationException($"The hub returned no key for the policy '{policy}'.");
+        return $"HostName={name}.azure-devices.net;SharedAccessKeyName={policy};SharedAccessKey={key}";
+    }
+
+    /// <summary>
+    /// Registers a CA on the hub and proves possession of its key, unless it is already verified (idempotent).
+    /// </summary>
+    /// <param name="name">Hub name.</param>
+    /// <param name="certificate">Certificate resource name.</param>
+    /// <param name="caDer">The CA certificate (public), DER.</param>
+    /// <param name="sign">Receives the verification code and returns the DER of a certificate with CN = code, signed by the CA.</param>
+    /// <param name="ct">Cancellation.</param>
+    public async Task<JsonNode> EnsureVerifiedCaAsync(string name, string certificate, byte[] caDer, Func<string, byte[]> sign, CancellationToken ct = default)
+    {
+        var path = $"{Path(name)}/certificates/{Uri.EscapeDataString(certificate)}";
+        var current = await arm.GetOrNullAsync(path, ApiVersions.IotHubs, ct).ConfigureAwait(false);
+        if (current?["properties"]?["isVerified"]?.GetValue<bool>() == true)
+            return current;
+        current ??= await arm.PutAsync(path, ApiVersions.IotHubs, new JsonObject { ["properties"] = new JsonObject { ["certificate"] = Convert.ToBase64String(caDer) } }, ct).ConfigureAwait(false);
+        var answer = await arm.PostAsync(path + "/generateVerificationCode", ApiVersions.IotHubs, null, IfMatch(current), ct).ConfigureAwait(false);
+        var code = answer?["properties"]?["verificationCode"]?.GetValue<string>() ?? throw new InvalidOperationException("The hub returned no verification code.");
+        var body = new JsonObject { ["certificate"] = Convert.ToBase64String(sign(code)) };
+        return (await arm.PostAsync(path + "/verify", ApiVersions.IotHubs, body, IfMatch(answer), ct).ConfigureAwait(false))!;
+
+        static Dictionary<string, string> IfMatch(JsonNode? resource) =>
+            new() { ["If-Match"] = resource?["etag"]?.GetValue<string>() ?? throw new InvalidOperationException("The certificate resource has no etag.") };
+    }
+
     /// <summary>
     /// Sends the device-to-cloud messages to an external Event Hub: sets a custom endpoint (key based) and a route with
     /// the same name. Replaces the ones with that name, keeps every other. The fallback route is not touched.

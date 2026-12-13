@@ -25,6 +25,7 @@ internal static class Program
             // Modules are compiled in: add one line per module.
             services.AddSingleton<IHarnessModule>(new IotModule());
             services.AddSingleton<IHarnessModule>(new HubDeviceModule());
+            services.AddSingleton<IHarnessModule>(new ClassicDpsModule());
             services.AddSingleton<IHarnessModule>(new EdgeModule());
             services.AddSingleton<IHarnessModule, NetworkModule>();
             using var provider = services.BuildServiceProvider();

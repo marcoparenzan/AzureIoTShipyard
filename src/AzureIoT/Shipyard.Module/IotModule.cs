@@ -13,6 +13,7 @@ public sealed class IotModule : IHarnessModule
     private const string ProjectGroup = "IoT project";
 
     private readonly string configRoot;
+    private readonly INamingConvention naming;
 
     /// <summary>The module on <see cref="DefaultConfigRoot"/>.</summary>
     public IotModule() : this(DefaultConfigRoot)
@@ -20,11 +21,14 @@ public sealed class IotModule : IHarnessModule
     }
 
     /// <summary>The module on another configuration root.</summary>
-    public IotModule(string configRoot)
+    /// <param name="configRoot">Where the projects are.</param>
+    /// <param name="naming">The naming convention; default: the templates, changed by <c>naming.json</c> in the configuration root.</param>
+    public IotModule(string configRoot, INamingConvention? naming = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(configRoot);
         this.configRoot = configRoot;
-        Operations = [Show(), Save(), .. ScenarioCatalog.All.Select(Run)];
+        this.naming = naming ?? new TemplateNaming(Path.Combine(configRoot, "naming.json"));
+        Operations = [Show(), Save(), Suggest(), .. ScenarioCatalog.All.Select(Run)];
     }
 
     /// <summary><c>AZURE_IOT_SHIPYARD_CONFIG_PATH</c>, else <c>S:\</c>, else the user profile: as the other front ends.</summary>
@@ -103,6 +107,35 @@ public sealed class IotModule : IHarnessModule
             },
         };
     }
+
+    private HarnessOperation Suggest() => new()
+    {
+        Id = "iot.settings.suggest", Group = ProjectGroup, Title = "Suggest resource names",
+        Description = "Fills the empty names of the project with the naming convention and saves them. Names already there are kept. "
+            + "The templates can be changed in " + Path.Combine(configRoot, "naming.json"),
+        Parameters =
+        [
+            Project(), new("naming.project", "Name to compose from"),
+            new("naming.environment", "Environment") { Required = false, Default = "dev" },
+            new("iot.location", "Region") { Required = false, Default = "uksouth" },
+        ],
+        RunAsync = (c, _) =>
+        {
+            var folder = Folder(c);
+            var current = File.Exists(Path.Combine(folder, "settings.json")) ? ScenarioSettings.Load(folder) : new ScenarioSettings { Location = c.Optional("iot.location") ?? "uksouth" };
+            var parts = new NameParts(c["naming.project"], c.Optional("naming.environment") ?? "", current.Location);
+            (string Property, string Value)[] names =
+            [
+                ("resourceGroup", current.ResourceGroup), ("hubName", current.HubName), ("dpsName", current.DpsName),
+                ("adrNamespace", current.AdrNamespace), ("issuingCa", current.IssuingCa), ("certificatePolicy", current.CertificatePolicy),
+            ];
+            var added = names.Where(n => string.IsNullOrWhiteSpace(n.Value)).ToDictionary(n => n.Property, n => naming.Suggest(n.Property, parts));
+            foreach (var (property, value) in added)
+                c.Log($"{property,-20} {value}");
+            (current.With(added) with { SubscriptionId = c.SubscriptionId }).Save(folder);
+            return Task.FromResult(added.Count == 0 ? "Nothing to suggest: every name is already there." : $"{added.Count} name(s) saved.");
+        },
+    };
 
     private HarnessOperation Run(Scenario scenario) => new()
     {

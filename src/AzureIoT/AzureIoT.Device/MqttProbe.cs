@@ -1,5 +1,6 @@
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
@@ -35,6 +36,22 @@ public static class MqttProbe
         while (length > 0);
         packet.AddRange(body);
         return [.. packet];
+    }
+
+    /// <summary>
+    /// As <see cref="ConnectAsync"/>, but a connection that fails, is closed or times out gives the reason instead of throwing:
+    /// a broker that has just been created, or that rejects a certificate, can close the connection without a CONNACK.
+    /// </summary>
+    public static async Task<(int? Code, string? Failure)> TryConnectAsync(string host, string clientId, string username, X509Certificate2 certificate, int port = 8883, CancellationToken ct = default)
+    {
+        try
+        {
+            return (await ConnectAsync(host, clientId, username, certificate, port, ct).ConfigureAwait(false), null);
+        }
+        catch (Exception e) when (e is IOException or SocketException or AuthenticationException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            return (null, e is OperationCanceledException ? "no answer in time" : e.Message.TrimEnd('.'));
+        }
     }
 
     /// <summary>

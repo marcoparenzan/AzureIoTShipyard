@@ -5,7 +5,7 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 ## Scenarios — phase 5, first part (2026-12-12)
 
 - **Verified live in one CLI run**: S1–S4, S6–S9, S99.
-- **Revocation seen by your own services (S12)**: right after a revocation the CRL does not yet list the certificate. The delay was not measured.
+- **Revocation seen by your own services (S12)**: right after a revocation the CRL does not yet list the certificate. On 2026-12-13, run a few minutes after S7, the revoked certificate was refused. The delay was not measured.
 - S13 (Azure Update Service) and `--dry-run` / `--json` are not implemented. S0 was not tried over a half-created or failed ADR link, nor by a service principal.
 - No offline test of the scenario flows (only catalogue and settings).
 - The console project now references the libraries, so `AzureIoTShipyard.Desktop.Core` gets them transitively.
@@ -58,7 +58,8 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 ## 2026-12-12: new application (`Shipyard.App`)
 
 - Tried on Azure from the application (Azure CLI session, existing resources): project settings, S1, S2, S3, S4, S5, S99. The confirmation of S0 was shown and declined.
-- Not tried from the application: device code sign-in (the code is shown; no one completed it), S0, S6-S15, S98, S100, Save project settings (unit tests only).
+- Tried from the application on 2026-12-13 on resources of its own, all verifications passed and everything removed afterwards: S0 to S12, S14, S99, S100, and Save project settings (on a throwaway project). S11 failed the first time because the new broker closed the connection; a second run passed. The probe now waits in that case: covered by an offline test, not run live again.
+- Not tried from the application: device code sign-in (the code is shown; no one completed it), S15 and S98 (the Fabric capacity of the workspace was paused).
 - The old desktop application, the console and the PowerShell procedures are still there and unchanged. Kubernetes, Arc and IoT Operations are now in `Shipyard.Edge` too (exceptions below); whether every IoT Hub device procedure has a counterpart in the new application has not been checked.
 
 ## 2026-12-12: edge module (`Shipyard.Edge`)

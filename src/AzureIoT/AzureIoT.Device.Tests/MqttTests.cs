@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Sockets;
+using DotNetAzureHarness.Pki;
 namespace AzureIoT.Device.Tests;
 
 public class MqttTests
@@ -15,5 +18,22 @@ public class MqttTests
         var packet = MqttProbe.ConnectPacket(new string('a', 100), new string('b', 100));
         Assert.Equal(214, (packet[1] & 0x7F) + packet[2] * 128);
         Assert.Equal(214 + 3, packet.Length);
+    }
+
+    [Fact]
+    public async Task A_closed_connection_is_reported_not_thrown()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var server = Task.Run(async () => { using var client = await listener.AcceptTcpClientAsync(); });
+        using var credential = ClientCredential.CreateSelfSigned("probe");
+        using var certificate = credential.WithPrivateKey();
+
+        var (code, failure) = await MqttProbe.TryConnectAsync("127.0.0.1", "probe", "probe", certificate, ((IPEndPoint)listener.LocalEndpoint).Port);
+
+        await server;
+        listener.Stop();
+        Assert.Null(code);
+        Assert.False(string.IsNullOrEmpty(failure));
     }
 }

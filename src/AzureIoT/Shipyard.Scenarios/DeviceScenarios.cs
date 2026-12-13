@@ -115,20 +115,21 @@ internal static class DeviceScenarios
         c.Log($"     client {s.DeviceId} registered with the thumbprint of the current certificate");
 
         using var certificate = issued.WithPrivateKey();
-        var code = -1;
-        for (var attempt = 0; attempt < 24 && code != 0; attempt++)
+        // A new broker or client takes a while: until then it refuses, or just closes the connection.
+        (int? Code, string? Failure) answer = default;
+        for (var attempt = 0; attempt < 24 && answer.Code != 0; attempt++)
         {
             if (attempt > 0)
                 await Task.Delay(TimeSpan.FromSeconds(5), ct);
-            code = await MqttProbe.ConnectAsync(host, s.DeviceId, s.DeviceId, certificate, ct: ct);
+            answer = await MqttProbe.TryConnectAsync(host, s.DeviceId, s.DeviceId, certificate, ct: ct);
         }
 
-        c.Verify($"broker accepts the ADR certificate (CONNACK {code})", code == 0);
+        c.Verify($"broker accepts the ADR certificate ({answer.Failure ?? $"CONNACK {answer.Code}"})", answer.Code == 0);
 
         using var stranger = ClientCredential.CreateSelfSigned(s.DeviceId);
         using var strangerCertificate = stranger.WithPrivateKey();
-        var refused = await MqttProbe.ConnectAsync(host, s.DeviceId, s.DeviceId, strangerCertificate, ct: ct);
-        c.Verify($"broker refuses another certificate with the same name (CONNACK {refused})", refused != 0);
+        var refused = await MqttProbe.TryConnectAsync(host, s.DeviceId, s.DeviceId, strangerCertificate, ct: ct);
+        c.Verify($"broker refuses another certificate with the same name ({refused.Failure ?? $"CONNACK {refused.Code}"})", refused.Code != 0);
     }
 
     public static async Task OwnServiceAsync(ScenarioContext c, CancellationToken ct)

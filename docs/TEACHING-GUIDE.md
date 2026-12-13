@@ -1,101 +1,49 @@
-# Guida per presentazioni e corsi
+# Teaching and demos
 
-## Obiettivo didattico
+The application shows the reasoning as well as the result: each operation says what it does, has a **Guidance** box with
+what to expect ([GUIDE.md](GUIDE.md)), and each scenario verifies itself in the log.
 
-La console e' pensata per mostrare non soltanto il risultato, ma il ragionamento operativo: dipendenze, identita, scope RBAC, input, risultato atteso e verifica.
+## Slides
 
-## Presentazione pronta
+[IoT-Hub-ADR-Lezione.pptx](lessons/IoT-Hub-ADR-Lezione.pptx): 31 slides in Italian with speaker notes, for a session of
+60 minutes (updated 2026-11-15). They follow the procedures of the old application and have not been updated for the new
+one: the concepts stand, the screens and step names do not. They also declare what was not yet tried against Azure at
+that date. The demo notebooks of that session live in the WPC2026 material, outside this repository.
 
-[docs/lessons/IoT-Hub-ADR-Lezione.pptx](lessons/IoT-Hub-ADR-Lezione.pptx): 31 slide in italiano con note del relatore su ogni slide, pensate per una sessione di 60 minuti con demo (aggiornata il 2026-11-15 dalla cartella `D:\Dev\2026\IoTHub\WPC2026`, che e' la copia di lavoro). Segue la stessa logica delle procedure, passo per passo:
+## A demo sequence
 
-1. **IoT Hub con ADR e DPS**: il problema prima di ADR, l'architettura, i vincoli per collegare i servizi, perche' serve DPS, onboarding e credenziale operativa.
-2. **Certificati**: la PKI nel namespace ADR, il flusso di emissione, le modalita' senza ADR (solo Hub, DPS classico), il confronto e la trappola dell'enrollment group (la CA va verificata).
-3. **Job per la flotta**: gruppi, aggiornamenti software e job, con cosa c'e' e cosa non c'e' nella preview (niente canary, soglie, rollback, retry; le procedure non li automatizzano ancora).
-4. **Laboratorio** in sei passi con una verifica per ognuno, preceduto da una slide sullo stato del collaudo.
+1. Show **Save project settings** and **Suggest resource names**: the names are data of the project.
+2. `S0`: namespace, DPS, hub, links, roles and the CA hierarchy. It takes several minutes: run it before the lesson.
+3. `S2`, `S3`: the bootstrap CA, why it is verified, the enrollment group with the ADR issuer.
+4. `S4`, `S5`: registration with a CSR; where each credential is kept.
+5. `S6`-`S9`: renewal, revocation, disable and enable, each with its verification.
+6. **IoT Hub devices**: compare a thumbprint device with an ADR one.
+7. **DPS without ADR**: what a migration from IoT Central looks like.
+8. `S99`, `S100`: what is deleted and what stays.
 
-La demo e' stata spostata in `D:\Dev\2026\IoTHub\WPC2026` (sessione dedicata, vedi il suo README): sei notebook JupyterSharp (01-02 su Azure: namespace ADR, DPS, due IoT Hub, quattro device; 03-06 in locale: confronto delle credenziali, rinnovo con un device PowerShell, gruppi/aggiornamenti/job fedeli alla preview, script firmato). Va tenuta allineata con le procedure di questa cartella.
+Before running an operation, open its guidance and ask: which identity is acting? What should we see? Is it repeatable,
+and what does it cost?
 
-Le slide dichiarano cio' che non e' ancora provato contro Azure (DPS classico, solo Hub con certificato generato dal Device, CA verificata insieme alla policy ADR): aggiornarle quando la VM le avra' collaudate. Il file e' un binario generato; non e' stato aperto in PowerPoint al momento della consegna.
+## Ideas to stress
 
-## Sequenza consigliata per una demo
+- **DPS is not IoT Hub**: DPS onboards and assigns; then the device talks to the hub directly.
+- **Root and issuing CA**: the root is the trust, the issuing CA signs device certificates.
+- **Bootstrap and operational credential**: one to get in, one to work.
+- **Thumbprint and CA signed**: with a thumbprint the hub knows one certificate; with a CA it knows who signed.
+- **Owner is not data access**: control plane and data plane have different roles.
+- **The private key stays local**: only the CSR travels.
 
-1. Mostrare titolo, versione e configuration root.
-2. Aprire `Azure IoT ADR` e spiegare namespace, Root CA, ICA e policy.
-3. Aprire `Azure IoT Hub` e spiegare perche DPS precede IoT Hub e perche entrambi vengono collegati ad ADR.
-4. Aprire `Azure IoT Hub Device` e osservare come il flusso cambia con la modalità dello Hub (ADR, DPS classico, solo Hub): sempre certificati.
-5. Prima dello step certificati, disegnare il confine onboarding/operational credential.
-6. Durante RBAC, distinguere control-plane, data-plane e managed identity.
-7. Al termine, mostrare la directory degli artefatti senza aprire o copiare la chiave privata.
+## Exercises
 
-## Concetti da evidenziare
+1. Read an enrollment group and say why its CA had to be verified.
+2. Compare the roles assigned by `S0` with what `Owner` allows.
+3. Renew a certificate and check that the previous one is still accepted; then revoke and check again.
+4. Look at the files of a registration without opening or copying the private key.
 
-### Root CA e Issuing CA
+## In the classroom
 
-La Root stabilisce la fiducia; la ICA emette i certificati dei device. La convenzione `<ca>` / `<ca>-ica` rende la distinzione visibile anche durante una demo.
+- Use a subscription and names dedicated to the lab, and delete at the end.
+- Do not project `settings.json` with real ids, nor any key or token.
+- Turn a role error into an explanation of scopes, not into a role at subscription level.
 
-### DPS non e' IoT Hub
-
-DPS esegue onboarding e assegnazione. Dopo il provisioning, il device usa il certificato operativo per collegarsi direttamente a IoT Hub.
-
-### Certificato e thumbprint non sono equivalenti
-
-Con un Hub «solo Hub», IoT Hub memorizza l'impronta di un certificato self-signed. Con DPS classico il leaf è firmato dalla CA del progetto. Con ADR il device riceve una catena firmata dalla policy ADR.
-
-### Owner non significa accesso ai dati
-
-Un ruolo ARM puo creare la risorsa ma non interrogare automaticamente device registry o enrollment. I ruoli data-plane vengono assegnati alla risorsa minima necessaria.
-
-### La chiave privata resta locale
-
-La CSR contiene la chiave pubblica. La private key viene scritta nella configuration root e non viene inviata ai servizi Azure.
-
-## Uso delle pause
-
-La scheda `GUIDA` viene mostrata prima dei parametri. Usare questo momento per:
-
-- dichiarare l'obiettivo;
-- anticipare il risultato osservabile;
-- spiegare i parametri che cambiano lo scenario;
-- chiedere agli studenti quale identita sta operando;
-- indicare se lo step e idempotente, opzionale o distruttivo.
-
-Premere Invio soltanto dopo la discussione. La pausa per step e' sufficiente; non serve una seconda conferma generale.
-
-## Laboratorio suggerito
-
-### Laboratorio 1: catalogo e dry-run
-
-- elencare le procedure;
-- aprire un manifest;
-- eseguire `--dry-run --non-interactive`;
-- identificare parametri e dipendenze.
-
-### Laboratorio 2: gerarchia ADR
-
-- creare Root e ICA con nomi distinti;
-- associare una policy alla ICA;
-- verificare tipo, stato e validita.
-
-### Laboratorio 3: RBAC
-
-- confrontare un ruolo ARM con un ruolo data-plane;
-- osservare la propagazione;
-- verificare lo scope esatto della role assignment.
-
-### Laboratorio 4: credenziali device
-
-- generare un certificato self-signed e osservarne il thumbprint;
-- generare una CSR ADR;
-- confrontare gli artefatti senza esporre la private key;
-- verificare la device identity risultante.
-
-## Gestione sicura degli errori in aula
-
-- Usare nomi e subscription dedicate al laboratorio.
-- Non mostrare `settings.json` se contiene identificativi reali.
-- Non proiettare token, chiavi o connection string.
-- Conservare gli error log soltanto per il tempo necessario.
-- Trasformare gli errori RBAC in una spiegazione degli scope, non in un invito ad assegnare ruoli a livello subscription.
-
-La raccolta di casi reali e' in [TROUBLESHOOTING.md](TROUBLESHOOTING.md); il flusso completo dei certificati e' in [CERTIFICATE-FLOW.md](CERTIFICATE-FLOW.md).
-
+Errors seen so far: [TROUBLESHOOTING.md](TROUBLESHOOTING.md). Flows: [CERTIFICATE-FLOW.md](CERTIFICATE-FLOW.md).

@@ -107,3 +107,12 @@ Ported on 2026-12-13 (hub devices, provider registration, MFA):
 - Run live on the hub of `shy-live`: list, show, create with a thumbprint, disable, enable, delete (test device, removed). **Not run live**: the access role, create through DPS with an ADR certificate, the provider registration (registered in the test subscription already), the MFA sign-in (no challenge was received), and the whole "DPS without ADR" group (hub, DPS and link creation, CA, enrollment group, device registration, CA on the hub, deletion). "Suggest resource names" was run from the application on a throwaway project.
 - Classic DPS run live on 2026-12-13 (hub and DPS created, then deleted): steps 1 to 4, check and delete. It found a defect, now fixed: the test message used the device id of the scenarios instead of the one of the certificate, so any other device id was refused with 401. Not run: a migration of a real IoT Central device.
 
+## 2026-12-13: documents moved to the new application
+
+- The documents describe `Shipyard.App`; they were written from the sources. The steps were not followed again on a clean
+  machine, and the links to the old applications are only in `docs/REMOVAL.md` and in short notes.
+- The notebooks reference `Shipyard.Scenarios` `0.1.0-net11-preview.2`, packed on 2026-12-12 before the changes of
+  2026-12-13 to the library: they do not get those changes until a new version is packed, published and referenced.
+- Checked: that package and its dependencies restore from an empty cache with nuget.org and the public feed. The
+  notebooks were not run again.
+- `docs/lessons/IoT-Hub-ADR-Lezione.pptx` still follows the old procedures.

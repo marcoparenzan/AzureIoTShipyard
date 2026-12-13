@@ -1,75 +1,57 @@
-# Naming e ambienti
+# Resource names
 
-## Regola canonica
+The application proposes names; you can always type another one. The convention is `TemplateNaming` of
+[DotNetAzureHarness.Operations](https://github.com/marcoparenzan/DotNetAzureHarness): each module declares a template and
+the limits of the Azure type for every kind of resource it creates.
 
-Il progetto, l'ambiente e la region appartengono al **progetto**: nessuna operazione li chiede. Un nome si compone come:
+## Composing a name
 
-```text
-<progetto>[<modulo>][<ambiente>][<region>][<nn>][<hash>]
+A template uses `{project}`, `{env}` and `{region}`:
+
+- **project** and **environment** are the fields of **Names from** in the form;
+- **region** is a three-letter code of the region of the resource (`westeurope` → `weu`, `uksouth` → `uks`,
+  `eastus2` → `eu2`); an unknown region uses its first three letters;
+- only lower-case letters and digits are taken from the values; an empty value is left out;
+- when a name is too long for its type, the project name is shortened; types that accept no hyphens get none; types that
+  want a letter first get a `p`.
+
+The IoT templates:
+
+| Kind | Template | Limit |
+|---|---|---|
+| `resourceGroup` | `{project}{env}{region}` | 90 |
+| `hubName` | `{project}hub{env}{region}` | 50 |
+| `dpsName` | `{project}dps{env}{region}` | 64 |
+| `adrNamespace` | `{project}adr{env}{region}` | 63 |
+| `issuingCa` | `{project}ica{env}{region}` | 63 |
+| `certificatePolicy` | `{project}cp{env}{region}` | 63 |
+
+With project `Demo Hub`, environment `dev` and region `uksouth`: `demohubhubdevuks`, `demohubadrdevuks`.
+
+No hash is added: names that must be unique in the whole of Azure (IoT Hub, DPS, storage account, Key Vault) can be taken
+already. Choose another project name or type the name.
+
+## Where the proposals appear
+
+- **Use {name}** under each empty name field (IoT project, edge and network);
+- **Suggest resource names**, which fills all the empty names of an IoT project and saves them; names already there stay.
+
+## Changing the convention
+
+Only the pattern: write `naming.json` in the configuration root. It replaces the templates of the kinds it lists.
+
+```json
+{ "hubName": "iot-{project}-{env}-{region}" }
 ```
 
-Tutto minuscolo, solo lettere e cifre, **senza separatori**, come uno Storage Account. Esempi con progetto `Demo Hub`, ambiente `dev`, region `uksouth` (codice `uks`):
+Kinds: `resourceGroup`, `hubName`, `dpsName`, `adrNamespace`, `issuingCa`, `certificatePolicy`; edge
+`edgeResourceGroup`, `arcCluster`, `iotOperationsInstance`, `customLocation`, `keyVault`, `secretsIdentity`,
+`instanceIdentity`, `storageAccount`, `schemaRegistry`, `edgeNamespace`; network `virtualNetwork`, `subnet`,
+`networkInterface`, `publicIp`, `virtualMachine`, `bastion`, `vpnGateway`, `localNetworkGateway`, `vpnConnection`.
 
-| Risorsa | Modulo | Nome |
-|---|---|---|
-| Namespace ADR | `adr` | `demohubadrdevuks` |
-| Resource group (qualsiasi) | **mai**: né di default né a mano | `demohubdevuks` |
-| Root CA / Issuing CA / policy | `rca` / `ica` / `cp` | `demohubrcadevuks` … |
+Another logic: implement `INamingConvention` and register it in `Program.cs`.
 
-- **progetto**: il progetto aperto. Non è un parametro delle procedure.
-- **modulo**: è il ruolo della risorsa (`adr`, `vnet`, `hub`, `vm`…) ed è **acceso di default per ogni nome**, così i nomi sono riconoscibili e non collidono fra risorse dello stesso progetto. Si può spegnere (campo vuoto) o cambiare per ogni nome. **Eccezione: i resource group**, che non hanno mai il modulo: nel form non compare il campo e non c'è l'avviso di collisione, perché riusare un resource group esistente è normale.
-- **ambiente**: `dev`, `test`, `stage`, `prod`, la chiave di `custom` oppure **`nessuno`**, dal contesto del progetto. Con «nessuno» il token è omesso dai nomi, le risorse create non hanno il tag `environment` e le procedure di rete non hanno un piano IP predefinito: servono i quattro CIDR espliciti (come per stage e custom).
-- **region**: codice a **tre caratteri** della region del progetto (o della sovrascrittura dell'operazione): `westeurope` → `weu`, `uksouth` → `uks`, `eastus2` → `eu2`, `swedencentral` → `sdc`. La tabella è in `ResourceNaming` (39 region, codici univoci verificati da un test); una region sconosciuta usa le prime tre lettere. Se vuota è omessa. Per i tipi con pochi caratteri disponibili è il primo a cedere.
-- **nn**: indice opzionale per più istanze dello stesso ruolo.
-- **interruttori per nome** (nel form, accanto al modulo): **Ambiente** e **Region** sono normalmente accesi, **Hash** normalmente spento. L'hash sono 4 caratteri esadecimali stabili (subscription, progetto, ruolo) e serve ai nomi che devono essere unici in tutto Azure (IoT Hub, DPS, Storage, Key Vault); vale per qualsiasi nome, resource group compresi. Gli interruttori valgono finché la procedura resta aperta e non vengono salvati.
+## Tags
 
-Regole per tipo: Storage Account e schema registry massimo 24 caratteri, Key Vault massimo 24 e inizia con una lettera, IoT Hub massimo 50, DPS massimo 64.
-
-## Nel form: modulo, anteprima, sovrascrittura
-
-Per ogni nome di una risorsa **creata** dall'operazione il form mostra sempre:
-
-1. il campo del nome, che **sostituisce** l'anteprima quando è compilato;
-2. l'**anteprima** del nome composto (con «Usa» per fissarla nel campo);
-3. il **modulo**: una casella per accenderlo e un campo per cambiarlo.
-
-Un campo vuoto significa «usa l'anteprima»: al momento dell'esecuzione (e dell'esportazione dello script) i nomi vuoti prendono l'anteprima. Questo non avviene per le operazioni distruttive: un'eliminazione deve indicare il bersaglio.
-
-Se l'anteprima coincide con una risorsa dello stesso tipo già presente nel progetto compare un avviso di **collisione**: l'operazione la riuserebbe invece di crearne una nuova; cambiare il modulo dà un nome diverso. Se il nome viola un vincolo Azure compare un avviso, non un blocco, perché le risorse esistenti conservano il loro nome. I campi che selezionano una risorsa esistente non hanno anteprima.
-
-Il modulo scelto nel form vale finché la procedura resta aperta e non viene salvato; i nomi scritti a mano nel campo sì.
-
-## Ambiente
-
-L'ambiente è del progetto (finestra «Modifica contesto»). Oltre ad entrare nei nomi, diventa il tag `environment` delle risorse.
-
-## Eccezioni Azure
-
-Gli script ricevono il nome già composto e non lo ricalcolano. Per le esecuzioni da console senza l'app, restano i nomi di fallback degli script (`New-ShipyardResourceName`, ancora nella forma `<progetto>-<ruolo>-<region>`): **non coincidono con la convenzione sopra** finché non vengono allineati (vedi ROADMAP). Le procedure esistenti continuano ad accettare i nomi già salvati, per non rinominare o duplicare risorse.
-
-Assunzione da verificare su Azure: il nome dello schema registry è trattato come 3-24 caratteri alfanumerici minuscoli.
-
-## Composizione nel Core
-
-I nomi si compongono in un solo punto, `ResourceNaming` (Desktop.Core), che contiene anche le regole per tipo (`ModuleByDefault`, `AllowModule`, lunghezza).
-
-## Tag: l'informazione completa
-
-Il nome è una comodità, i **tag** sono l'informazione formale. Ogni risorsa creata da Shipyard (resource group, namespace ADR, DPS, IoT Hub, cluster Kubernetes) porta, tramite `Get-ShipyardTags` in `Shipyard.Common.ps1`:
-
-| Tag | Valore |
-|---|---|
-| `project` | il progetto aperto |
-| `module` | il ruolo della risorsa (`hub`, `dps`, `adr`…); assente sul resource group |
-| `environment` | l'ambiente; assente con «nessuno» |
-| `region` | la region (`uksouth`) |
-| `managedBy` | `AzureIoTShipyard` |
-
-Il form usa i tag per **dedurre** i campi: «Deduci dai tag» (intestazione di «Configurazione del progetto») cerca in Azure le risorse con `project=<progetto>`, scarta quelle con altro ambiente o altra region e compila i campi **vuoti** che hanno **un solo** candidato dello stesso tipo e ruolo. I resource group seguono le risorse trovate. Con più candidati non sceglie: lo segnala. Non sovrascrive mai un valore già presente.
-
-Limiti: le risorse create prima di questa convenzione non hanno i tag completi.
-
-## Codice (secondo livello)
-
-Il deployment AIO ha il suo resource group: il **codice** `aioCode` («aio» per default) è il secondo livello del progetto e
-Azure Kubernetes e Azure AIO propongono da esso lo stesso nome (`thing26aiodevuks`).
+The scenarios tag what they create with `shipyardOwner` (the name prefix of the project), which is what the teardown
+checks. The application does not set the `project`, `environment` and `module` tags of the old application.

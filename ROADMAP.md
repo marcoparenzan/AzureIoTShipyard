@@ -271,7 +271,9 @@ Da collaudare sulla VM, in ordine:
 - Done: IoT Hub device operations, provider registration in `S0`, sign-in again for MFA.
 - Done: the classic DPS path (needed for the migration from IoT Central) and a pluggable naming convention.
 - Done: the classic path run live (2026-12-13).
-- Next: remove the old desktop, console and PowerShell procedures.
+- Done: the documents describe the new application (first step of [docs/REMOVAL.md](docs/REMOVAL.md)).
+- Next: tag, then remove the old desktop, console and PowerShell procedures.
+- Next: publish a new `Shipyard.Scenarios` for the notebooks.
 - Done: the naming convention moved to DotNetAzureHarness; names are proposed for IoT, edge and network resources.
 - Done: the teaching notes of the procedures are in `docs/GUIDE.md` and in the application; the AIO package for a Windows VM is not needed.
 - To think about: k9s integrated in the application.

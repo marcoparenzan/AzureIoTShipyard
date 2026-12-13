@@ -32,9 +32,11 @@ The projects and parameters saved by the old desktop are not read by the new app
 
 ## To do before removing
 
-1. `samples/README.md` creates the project with the old console: point it to **Save project settings** of the application.
-2. Rewrite what names the old parts: `README.md`, `USAGE.md`, `ARCHITECTURE.md`, `docs/ARCHITECTURE.md`, `docs/NAMING.md`,
-   `docs/SCENARIOS.md`, `docs/TEACHING-GUIDE.md`, `docs/TROUBLESHOOTING.md`, `docs/CERTIFICATE-FLOW.md`, `PROMPTS.md`.
+1. **Done** (2026-12-13): `samples/README.md` creates the project with **Save project settings** of the application.
+2. **Done** (2026-12-13): `README.md`, `USAGE.md`, `ARCHITECTURE.md`, `docs/ARCHITECTURE.md`, `docs/NAMING.md`,
+   `docs/SCENARIOS.md`, `docs/TEACHING-GUIDE.md`, `docs/TROUBLESHOOTING.md` and `docs/CERTIFICATE-FLOW.md` describe the new
+   application. Their earlier text is in the history (commit `1de999a`). `PROMPTS.md` is a log of requests and stays as it
+   is. At the removal, drop the notes that say the old parts are still there, and their entries in `ROADMAP.md`.
 3. Put a git tag on the last commit that has the old parts, so that they can be read again.
 
 ## Keep

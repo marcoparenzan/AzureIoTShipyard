@@ -1,6 +1,6 @@
 # Scenarios
 
-Phase 5 of the [plan](PLAN.md). A scenario is a named, rerunnable sequence of library operations with its own verification. Code: `src/AzureIoT/Shipyard.Scenarios`; front ends: the `scenario` console command, the desktop page and the [notebooks](../samples/README.md).
+Phase 5 of the [plan](PLAN.md). A scenario is a named, rerunnable sequence of library operations with its own verification. Code: `src/AzureIoT/Shipyard.Scenarios`; front ends: the application (`Shipyard.App`) and the [notebooks](../samples/README.md).
 
 ## Prerequisites
 
@@ -10,23 +10,15 @@ Phase 5 of the [plan](PLAN.md). A scenario is a named, rerunnable sequence of li
 
 ## Run
 
-```powershell
-cd src
-dotnet run --project AzureIoTShipyard.Console -- scenario list
-dotnet run --project AzureIoTShipyard.Console -- scenario show S7
+In the application (`dotnet run --project src/AzureIoT/Shipyard.App`), after signing in and choosing the subscription:
 
-dotnet run --project AzureIoTShipyard.Console -- scenario init --project demo `
-  --set subscriptionId=<id> --set resourceGroup=<rg> --set hubName=<hub> --set dpsName=<dps> `
-  --set adrNamespace=<ns> --set issuingCa=<ca> --set certificatePolicy=<policy>
+1. **Save project settings** creates the project (default name `shy-infra`) or changes the fields you fill in;
+   **Suggest resource names** fills the empty names. For existing infrastructure, fill in its names.
+2. Each scenario is an operation, grouped in *Infrastructure*, *Device certificates*, *Devices and uses* and *Fabric*.
+   Run them one at a time; the log shows each verification.
 
-dotnet run --project AzureIoTShipyard.Console -- scenario run S1 S2 S3 S4 S6 S7 S8 S9 S99 --project demo
-```
-
-`--trace` prints every REST request (secrets redacted). `--config-path` changes the configuration root (default: `AZURE_IOT_SHIPYARD_CONFIG_PATH`). Exit code: 0 all verifications passed, 1 a verification or a call failed, 2 wrong usage or incomplete settings. A failed verification stops the run.
-
-## Desktop
-
-In the desktop app the **Scenari** button opens the same catalogue: settings of the scenario project, a check box per scenario, live output, and a confirmation before the destructive ones (S7, S98, S99, S100). Projects are the same folders the console uses. Opened on 2026-12-12 in the real application: S1 and S5, then S99 and S100, were run from the page. Cancel and the close-the-app guard during a run were not tried.
+Those that cost money or delete something (S0, S7, S15, S98, S99, S100) ask first. A failed verification makes the
+operation fail. As notebooks: [samples/](../samples/README.md).
 
 ## Catalogue
 
@@ -69,4 +61,7 @@ S12 passed on a second, new infrastructure the same day. In that run, minutes af
 
 S5, S10, S11 and S14 passed on 2026-12-12 on the same infrastructure. S11 registers one client by thumbprint: run it again after a renewal. Recognition through the ADR CA is refused by Event Grid (observed by WPC, not retried here).
 
-Not implemented: S13 (Azure Update Service), `--dry-run`, `--json`, the interactive menu, the desktop UI.
+Not implemented: S13 (Azure Update Service), a dry run, running several scenarios at once from the application.
+
+The runs described above were made partly with the old console; what was run from the application is listed in
+[OPENPOINTS.md](../OPENPOINTS.md).

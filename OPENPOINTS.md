@@ -69,7 +69,8 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 - Arc and IoT Operations are covered only by tests with a fake machine, cluster and Azure.
 - Verified live (2026-12-12/13): steps 1 to 11 (k3s with the Arc issuer, `cluster-connect` and `custom-locations` enabled, agent auto-upgrade off, Key Vault, identities, schema registry and namespace, `az iot ops init`, `create`, `secretsync enable`, `identity assign`) and on the devices: create, OPC UA endpoint, show, disable, enable, delete. With the `Low` broker profile the whole cluster used about 4 GB just after the deployment, with WSL limited to 12 GB.
 - Devices need the api-version the cluster extension enables: `2026-11-01` was refused, `2026-04-01` is used. An extension upgrade may change this again.
-- Not verified live: writing again a device left in `Failed`; the OPC UA endpoint was not connected to a server (no simulator in the cluster); the removal operations.
+- Not verified live: writing again a device left in `Failed`; the OPC UA endpoint was not connected to a server (no simulator in the cluster).
+- Removal verified live (2026-12-13): delete the instance, disconnect from Arc, uninstall k3s; then the resource group was deleted. The Key Vault stays soft-deleted, so its name cannot be reused until it is purged.
 - `connectivityStatus` appears in Azure some minutes after the agents connect or k3s restarts (5 to 6 in the runs here).
 - On a machine where WSL is limited (`.wslconfig`, `memory=`), the module does not check that there is enough memory for Arc and IoT Operations.
 - `az iot ops secretsync enable` and `identity assign` were kept in the CLI without checking whether plain ARM calls would do.

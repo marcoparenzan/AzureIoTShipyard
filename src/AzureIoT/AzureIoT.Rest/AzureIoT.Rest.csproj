@@ -6,7 +6,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="DotNetAzureHarness.Rest" Version="0.1.0-net11-preview.1" />
+    <PackageReference Include="DotNetAzureHarness.Rest" Version="0.1.0-net11-preview.3" />
     <InternalsVisibleTo Include="AzureIoT.Rest.Tests" />
   </ItemGroup>
 </Project>

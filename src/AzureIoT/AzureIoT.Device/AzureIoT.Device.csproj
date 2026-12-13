@@ -6,7 +6,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="DotNetAzureHarness.RestCore" Version="0.1.0-net11-preview.1" />
+    <PackageReference Include="DotNetAzureHarness.RestCore" Version="0.1.0-net11-preview.2" />
     <ProjectReference Include="../AzureIoT.Pki/AzureIoT.Pki.csproj" />
   </ItemGroup>
 </Project>

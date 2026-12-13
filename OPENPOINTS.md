@@ -24,26 +24,23 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 - **Live, read-only, verified 2026-12-12** (after `az config set auto-upgrade.enable=no`): resource group, provider state, resource list (27), hubs (2), DPS (id scope present), ADR namespace (identity, linked DPS/hubs, `outboundIdentity`), ADR devices (14), authentication profile of a device (type `CertificateAuthoritySignedX509Certificate`). Hub `2023-06-30`, DPS `2025-02-01-preview` and ADR `2026-11-01` / `2026-11-02-preview` were accepted.
 - **Writes need an MFA token** (tenant policy: 401 `RequestDisallowedByAzure`, `WWW-Authenticate: ... error="insufficient_claims", claims=...` asking for `acrs: p1`). The default `az` session never carried MFA: sign-ins reused the Windows broker (WAM) session. **What worked (2026-12-12):** a separate `AZURE_CONFIG_DIR` (`D:\Configurations\AzureIoTShipyard\azcli`) with `core.enable_broker_on_windows=false`, then `az login --tenant <id> --scope https://management.core.windows.net//.default --claims-challenge <claims from the header>` in the browser.
 - **Writes verified live (2026-12-12)** with that token: ADR registry device create, disable (PATCH), get, delete, delete again returns false (`shy-test-01`, removed afterwards).
-- **Claims challenge not handled by the library**: `RestClient` should surface the `claims` value in `AzureRestException`, and the token providers should be able to pass it to the sign-in.
-- **Exception messages contain the full request URL, hence the subscription id**: `AzureRestException` should redact ids (as the recorder does) before being logged or shown.
+- **Ids in errors**: request and long-running-operation errors replace the subscription id with a placeholder (long-running ones since `DotNetAzureHarness.RestCore` `preview.2`, 2026-12-13). Error texts from Azure are otherwise shown as received: an `AuthorizationFailed` message can name the signed-in account and its object id.
 - **Test environment (D9)**: resource group `rg-iot26-dev-uks-001` (uksouth). It is **not empty**: it holds the WPC demo resources. The user allowed destroying everything in it (2026-12-12). Even so, live tests use their own name prefix and delete only what they created, unless a full cleanup is asked for. Ids are kept in `D:\Configurations\AzureIoTShipyard\live.json`, outside the repos.
-- **DPS and hub data plane verified live (2026-12-12)**: CA verification with the certificates of `AzureIoT.Pki` (this also closes the phase 2 point about DPS accepting its CA and verification certificates), X.509 enrollment group, hub device identity. Everything created was deleted. Not yet proved: a device registering with that PKI (phase 4).
-- **Library still does not sign in with a claims challenge by itself**: it only exposes `AzureRestException.Claims`.
-- **ADR namespace body** in `Adr.EnsureNamespaceAsync` (SystemAssigned identity, empty properties) is a guess from the CLI source: verify before relying on it.
+- **DPS and hub data plane verified live (2026-12-12)**: CA verification with the certificates of `AzureIoT.Pki` (this also closes the phase 2 point about DPS accepting its CA and verification certificates), X.509 enrollment group, hub device identity. Everything created was deleted.
+- **The library does not sign in again by itself on a claims challenge**: it only exposes `AzureRestException.Claims`.
+- **ADR namespace body** of `Adr.EnsureNamespaceAsync` (SystemAssigned identity, empty properties) was accepted live by edge step 7 (2026-12-12).
 - **`revokeCertificates` body and result** not verified (preview api-version).
-- **api-versions to pin live**: DPS `2025-02-01-preview` and hub `2023-06-30` are from knowledge, not yet read from the live service.
 
 ## REST library — phase 2 (`AzureIoT.Pki`, 2026-12-11)
 
-- **Not verified with Azure**: whether DPS / IoT Hub accept the CAs, verification certificates and bootstrap credentials of this library. The extensions are identical to WPC's, which were accepted; the live proof comes with phase 3.
-- **PEM wrapping** is 64 columns (RFC 7468) instead of WPC's 76: read correctly by .NET; not yet sent to DPS/Event Grid.
+- **PEM wrapping** is 64 columns (RFC 7468) instead of WPC's 76: read by .NET and accepted by DPS; not sent to Event Grid.
 - **ADR critical extension** `1.3.6.1.4.1.311.133.1.1.1`: tolerated by name on the leaf with `ChainValidationOptions.AdrDevice`. Its meaning is not documented by Microsoft (as far as checked); it should be revisited if Microsoft documents it or drops the critical flag.
 - **CA keys on disk** (`ca-key.pem`) as in WPC: lab only. Key Vault / HSM custody is "Practice" in WPC `CONCEPTS.md` and is not implemented.
 
 ## REST library — phase 1 (`AzureIoT.RestCore`, 2026-12-11)
 
 - **Not verified live**: `DeviceCodeTokenProvider` (needs an interactive sign-in), `ClientSecretTokenProvider` and `ClientCertificateTokenProvider` (need an app registration; the PS256 + `x5t#S256` client assertion has not yet been accepted by a real tenant here), `ManagedIdentityTokenProvider` (needs code running in Azure).
-- **Not verified live**: PUT/PATCH/DELETE and the three long-running-operation paths. They need a test resource group or subscription, with ids kept outside the repositories (plan decision **D9**, open).
+- **Writes and long-running operations** were verified live later (registry devices, edge step 7). Which of the three long-running-operation paths were taken was not recorded.
 - **Verified live, read-only**: Azure CLI token, ARM list of subscriptions and resource groups with paging, GET of a missing resource group returning null.
 - **Refresh token in memory only**: a device code sign-in lasts as long as the process. A persisted, protected token cache (DPAPI on Windows) is to be decided.
 - **Moved (2026-12-12)**: RestCore now is `DotNetAzureHarness.RestCore`, in its own repository, consumed from the local feed. The general ARM operations and the PKI followed (`DotNetAzureHarness.Rest`, `.Pki`). A fresh clone of this repository builds only after those packages have been packed; they are not on nuget.org.
@@ -62,11 +59,11 @@ Items that are not finished, not verified, or waiting for a decision. Plan decis
 
 - Tried on Azure from the application (Azure CLI session, existing resources): project settings, S1, S2, S3, S4, S5, S99. The confirmation of S0 was shown and declined.
 - Not tried from the application: device code sign-in (the code is shown; no one completed it), S0, S6-S15, S98, S100, Save project settings (unit tests only).
-- The old desktop application, the console and the PowerShell procedures are still there and unchanged. Kubernetes, Arc, IoT Operations and IoT Hub device steps exist only there.
+- The old desktop application, the console and the PowerShell procedures are still there and unchanged. Kubernetes, Arc and IoT Operations are now in `Shipyard.Edge` too (exceptions below); whether every IoT Hub device procedure has a counterpart in the new application has not been checked.
 
-## 2026-12-12: edge module (`Shipyard.Edge`), not run live
+## 2026-12-12: edge module (`Shipyard.Edge`)
 
-- Arc and IoT Operations are covered only by tests with a fake machine, cluster and Azure.
+- The offline tests of Arc and IoT Operations use a fake machine, cluster and Azure.
 - Verified live (2026-12-12/13): steps 1 to 11 (k3s with the Arc issuer, `cluster-connect` and `custom-locations` enabled, agent auto-upgrade off, Key Vault, identities, schema registry and namespace, `az iot ops init`, `create`, `secretsync enable`, `identity assign`) and on the devices: create, OPC UA endpoint, show, disable, enable, delete. With the `Low` broker profile the whole cluster used about 4 GB just after the deployment, with WSL limited to 12 GB.
 - Devices need the api-version the cluster extension enables: `2026-11-01` was refused, `2026-04-01` is used. An extension upgrade may change this again.
 - Not verified live: writing again a device left in `Failed`; the OPC UA endpoint was not connected to a server (no simulator in the cluster).

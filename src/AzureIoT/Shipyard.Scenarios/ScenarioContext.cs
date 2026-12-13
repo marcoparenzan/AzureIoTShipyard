@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json.Nodes;
 using AzureIoT.Device;
 using AzureIoT.Pki;
@@ -142,6 +143,13 @@ public sealed class ScenarioContext
         return relative;
     }
 
+    /// <summary>The device a certificate belongs to: the common name of its subject.</summary>
+    public static string DeviceIdOf(X509Certificate2 certificate)
+    {
+        ArgumentNullException.ThrowIfNull(certificate);
+        return certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false);
+    }
+
     /// <summary>Sends one message with a saved credential: true when the hub accepts it.</summary>
     public Task<bool> HubAcceptsAsync(string credentialFolder, CancellationToken ct) =>
         SendAsync(credentialFolder, new JsonObject { ["source"] = "shipyard-scenario" }, ct);
@@ -154,7 +162,8 @@ public sealed class ScenarioContext
         using var certificate = credential.WithPrivateKey();
         using var http = DeviceHttp.Create(certificate);
         using var deviceRest = new RestClient(http, rest.Options);
-        return await new HubTelemetry(deviceRest, Settings.HubHost, Settings.DeviceId)
+        // The hub wants the device id of the certificate, which is not always the one of the scenarios.
+        return await new HubTelemetry(deviceRest, Settings.HubHost, DeviceIdOf(chain[0]))
             .SendAsync(message, ct).ConfigureAwait(false);
     }
 

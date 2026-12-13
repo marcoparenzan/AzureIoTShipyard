@@ -89,7 +89,7 @@ Read from the sources; decides when the desktop application, the console and `pr
 | `azure-aio-device` | edge device operations |
 | `azure-iot-adr` | S0 (namespace, CAs), edge step 7 (storage, schema registry); project tags not set |
 | `azure-iot-hub` 01-08, 15 (ADR path) | S0, S2, S3 |
-| `azure-iot-hub` 09-14 (classic DPS without ADR, CA registered on the hub) | "DPS without ADR" (2026-12-13), not run live |
+| `azure-iot-hub` 09-14 (classic DPS without ADR, CA registered on the hub) | "DPS without ADR" (2026-12-13), run live |
 | `azure-iot-hub-device` (list, create, show, enable, disable, delete; ADR, classic DPS or thumbprint) | IoT Hub devices (2026-12-13): thumbprint and ADR; classic DPS devices in "DPS without ADR" |
 | `azure-certificates` (parked, not shown in the old applications) | only S6-S8 (ADR); no primary/secondary thumbprint rotation |
 
@@ -105,4 +105,5 @@ Decisions (2026-12-13):
 Ported on 2026-12-13 (hub devices, provider registration, MFA):
 
 - Run live on the hub of `shy-live`: list, show, create with a thumbprint, disable, enable, delete (test device, removed). **Not run live**: the access role, create through DPS with an ADR certificate, the provider registration (registered in the test subscription already), the MFA sign-in (no challenge was received), and the whole "DPS without ADR" group (hub, DPS and link creation, CA, enrollment group, device registration, CA on the hub, deletion). "Suggest resource names" was run from the application on a throwaway project.
+- Classic DPS run live on 2026-12-13 (hub and DPS created, then deleted): steps 1 to 4, check and delete. It found a defect, now fixed: the test message used the device id of the scenarios instead of the one of the certificate, so any other device id was refused with 401. Not run: a migration of a real IoT Central device.
 
